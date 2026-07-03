@@ -5,6 +5,7 @@ import AreasInteressePage from "./pages/AreasInteressePage.jsx";
 import EditaisAbertos from "./pages/EditaisAbertos.jsx";
 import EditalDetalhePage from "./pages/EditalDetalhePage.jsx";
 import CadastrarProjeto from "./pages/CadastrarProjeto.jsx";
+import ProjetosCadastrados from "./pages/ProjetosCadastrados.jsx";
 
 export default function App() {
   return (
@@ -14,8 +15,9 @@ export default function App() {
         <Route path="/cadastro" element={<RegisterPage />} />
         <Route path="/areas-interesse" element={<AreasInteressePage />} />
         <Route path="/editais-abertos" element={<EditaisAbertos />} />
-        <Route path="/edital/:id" element={<EditalDetalhePage />} />
+        <Route path="/editais/:id" element={<EditalDetalhePage />} />
         <Route path="/editais/:id/cadastrar-projeto" element={<CadastrarProjeto />} />
+        <Route path="/projetos-cadastrados" element={<ProjetosCadastrados />} />
       </Routes>
     </BrowserRouter>
   );

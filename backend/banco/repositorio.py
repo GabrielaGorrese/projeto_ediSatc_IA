@@ -135,84 +135,157 @@ def buscar_usuario(conn, email):
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute("SELECT * FROM usuarios WHERE email = %s", (email,))
         return cur.fetchone()
-    
-    
-def inserir_projeto(conn, projeto):
+
+
+# ---------------------------------------------------------------------------
+# Projetos
+# ---------------------------------------------------------------------------
+
+def criar_projeto(conn, projeto):
     sql = """
         INSERT INTO projetos(
-            nome, descricao, data, edital_id, usuario_id, criado_em
+            nome, descricao, valor, previsao_inicio, previsao_termino,
+            edital_id, usuario_id
         ) VALUES(
-            %(nome)s, %(descricao)s, %(data)s, %(edital_id)s, %(usuario_id)s, NOW()
+            %(nome)s, %(descricao)s, %(valor)s, %(previsao_inicio)s,
+            %(previsao_termino)s, %(edital_id)s, %(usuario_id)s
         )
         RETURNING id;
     """
     params = {
         "nome": projeto["nome"],
         "descricao": projeto.get("descricao"),
-        "data": projeto.get("data"),
+        "valor": projeto.get("valor"),
+        "previsao_inicio": projeto.get("previsao_inicio"),
+        "previsao_termino": projeto.get("previsao_termino"),
         "edital_id": projeto["edital_id"],
         "usuario_id": projeto["usuario_id"],
     }
     with conn.cursor() as cur:
         cur.execute(sql, params)
-        linha = cur.fetchone()
+        novo_id = cur.fetchone()[0]
     conn.commit()
-    return linha[0] if linha else None
+    return novo_id
 
 
 def listar_projetos(conn, usuario_id=None, edital_id=None):
-    sql = "SELECT * FROM projetos WHERE 1=1"
-    params = {}
+    sql = "SELECT * FROM projetos"
+    condicoes = []
+    params = []
     if usuario_id is not None:
-        sql += " AND usuario_id = %(usuario_id)s"
-        params["usuario_id"] = usuario_id
+        condicoes.append("usuario_id = %s")
+        params.append(usuario_id)
     if edital_id is not None:
-        sql += " AND edital_id = %(edital_id)s"
-        params["edital_id"] = edital_id
-    sql += " ORDER BY criado_em DESC;"
-
-    with conn.cursor() as cur:
+        condicoes.append("edital_id = %s")
+        params.append(edital_id)
+    if condicoes:
+        sql += " WHERE " + " AND ".join(condicoes)
+    sql += " ORDER BY id DESC"
+    with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(sql, params)
-        colunas = [desc[0] for desc in cur.description]
-        linhas = cur.fetchall()
-    return [dict(zip(colunas, linha)) for linha in linhas]
+        return cur.fetchall()
 
 
 def buscar_projeto(conn, projeto_id):
-    sql = "SELECT * FROM projetos WHERE id = %(id)s;"
-    with conn.cursor() as cur:
-        cur.execute(sql, {"id": projeto_id})
-        colunas = [desc[0] for desc in cur.description]
-        linha = cur.fetchone()
-    return dict(zip(colunas, linha)) if linha else None
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT * FROM projetos WHERE id = %s", (projeto_id,))
+        return cur.fetchone()
 
 
-def atualizar_projeto(conn, projeto_id, projeto):
-    sql = """
-        UPDATE projetos SET
-            nome = %(nome)s,
-            descricao = %(descricao)s,
-            data = %(data)s
-        WHERE id = %(id)s
-        RETURNING id;
-    """
-    params = {
-        "id": projeto_id,
-        "nome": projeto["nome"],
-        "descricao": projeto.get("descricao"),
-        "data": projeto.get("data"),
+def atualizar_projeto(conn, projeto_id, dados):
+    campos_permitidos = {
+        "nome", "descricao", "valor", "previsao_inicio", "previsao_termino",
     }
+    atualizacoes = {k: v for k, v in dados.items() if k in campos_permitidos and v is not None}
+    if not atualizacoes:
+        return buscar_projeto(conn, projeto_id)
+
+    set_clause = ", ".join(f"{campo} = %({campo})s" for campo in atualizacoes)
+    sql = f"UPDATE projetos SET {set_clause} WHERE id = %(id)s RETURNING id;"
+    atualizacoes["id"] = projeto_id
+
     with conn.cursor() as cur:
-        cur.execute(sql, params)
+        cur.execute(sql, atualizacoes)
         linha = cur.fetchone()
     conn.commit()
     return linha[0] if linha else None
 
 
-def remover_projeto(conn, projeto_id):
-    sql = "DELETE FROM projetos WHERE id = %(id)s RETURNING id;"
+def deletar_projeto(conn, projeto_id):
     with conn.cursor() as cur:
-        cur.execute(sql, {"id": projeto_id})
+        cur.execute("DELETE FROM projetos WHERE id = %s RETURNING id", (projeto_id,))
+        linha = cur.fetchone()
+    conn.commit()
+    return linha[0] if linha else None
+
+
+# ---------------------------------------------------------------------------
+# Membros do projeto (sub-recurso de projetos)
+# ---------------------------------------------------------------------------
+
+def adicionar_membro(conn, projeto_id, nome):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO projeto_membros (projeto_id, nome) VALUES (%s, %s) RETURNING id",
+            (projeto_id, nome),
+        )
+        novo_id = cur.fetchone()[0]
+    conn.commit()
+    return novo_id
+
+
+def listar_membros(conn, projeto_id):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT * FROM projeto_membros WHERE projeto_id = %s ORDER BY id",
+            (projeto_id,),
+        )
+        return cur.fetchall()
+
+
+def remover_membro(conn, projeto_id, membro_id):
+    with conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM projeto_membros WHERE id = %s AND projeto_id = %s RETURNING id",
+            (membro_id, projeto_id),
+        )
+        linha = cur.fetchone()
+    conn.commit()
+    return linha[0] if linha else None
+
+
+# ---------------------------------------------------------------------------
+# Arquivos do projeto (sub-recurso de projetos)
+# ---------------------------------------------------------------------------
+
+def adicionar_arquivo(conn, projeto_id, nome_arquivo, caminho_arquivo, tamanho_bytes=None):
+    sql = """
+        INSERT INTO projeto_arquivos (projeto_id, nome_arquivo, caminho_arquivo, tamanho_bytes)
+        VALUES (%s, %s, %s, %s)
+        RETURNING id;
+    """
+    with conn.cursor() as cur:
+        cur.execute(sql, (projeto_id, nome_arquivo, caminho_arquivo, tamanho_bytes))
+        novo_id = cur.fetchone()[0]
+    conn.commit()
+    return novo_id
+
+
+def listar_arquivos(conn, projeto_id):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT * FROM projeto_arquivos WHERE projeto_id = %s ORDER BY id",
+            (projeto_id,),
+        )
+        return cur.fetchall()
+
+
+def remover_arquivo(conn, projeto_id, arquivo_id):
+    with conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM projeto_arquivos WHERE id = %s AND projeto_id = %s RETURNING id",
+            (arquivo_id, projeto_id),
+        )
         linha = cur.fetchone()
     conn.commit()
     return linha[0] if linha else None

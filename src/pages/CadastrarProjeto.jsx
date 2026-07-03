@@ -18,7 +18,9 @@ export default function CadastrarProjeto() {
 
     const [nome, setNome] = useState("");
     const [descricao, setDescricao] = useState("");
-    const [dataCriacao, setDataCriacao] = useState("");
+    const [coordenador, setCoordenador] = useState("Bruno");
+    const [previsaoInicio, setPrevisaoInicio] = useState("");
+    const [previsaoTermino, setPrevisaoTermino] = useState("");
     const [enviando, setEnviando] = useState(false);
     const [erroEnvio, setErroEnvio] = useState("");
 
@@ -61,6 +63,14 @@ export default function CadastrarProjeto() {
         setEquipe((atual) => atual.filter((_, i) => i !== index));
     }
 
+    // Converte "1234,56" (formato do input) para 1234.56 (número para a API)
+    function valorParaNumero(v) {
+        if (!v) return null;
+        const normalizado = v.replace(",", ".");
+        const numero = parseFloat(normalizado);
+        return Number.isNaN(numero) ? null : numero;
+    }
+
     useEffect(() => {
         apiFetch(`/editais/${id}`)
         .then(setEdital)
@@ -73,19 +83,48 @@ export default function CadastrarProjeto() {
     setEnviando(true);
     setErroEnvio("");
 
-    const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
-
     try {
-        await apiFetch("/projetos", {
+        // 1) Cria o projeto
+        const projeto = await apiFetch("/projetos", {
             method: "POST",
             body: JSON.stringify({
-            nome,
-            descricao,
-            data_criacao: dataCriacao,
-            edital_id: Number(id),
-            usuario_id: usuario.id,
+                nome,
+                descricao,
+                valor: valorParaNumero(valor),
+                previsao_inicio: previsaoInicio || null,
+                previsao_termino: previsaoTermino || null,
+                edital_id: Number(id),
+                usuario_id: usuario.id,
             }),
         });
+
+        const projetoId = projeto.id;
+
+        // 2) Registra os membros da equipe (inclui o solicitante)
+        await Promise.all(
+            equipe.map((nomeMembro) =>
+                apiFetch(`/projetos/${projetoId}/membros`, {
+                    method: "POST",
+                    body: JSON.stringify({ nome: nomeMembro }),
+                })
+            )
+        );
+
+        // 3) Envia os arquivos anexados, se houver
+        if (arquivos.length > 0) {
+            const formData = new FormData();
+            arquivos.forEach((arquivo) => formData.append("arquivos", arquivo));
+
+            // headers: {} sobrescreve o "Content-Type: application/json" padrão
+            // do apiFetch, deixando o navegador definir sozinho o
+            // "multipart/form-data; boundary=..." correto para o FormData.
+            await apiFetch(`/projetos/${projetoId}/arquivos/upload`, {
+                method: "POST",
+                headers: {},
+                body: formData,
+            });
+        }
+
         navigate(`/editais/${id}`);
         } catch (err) {
         setErroEnvio(err.message || "Erro ao cadastrar projeto");
@@ -128,7 +167,7 @@ export default function CadastrarProjeto() {
                                 required
                                 value={nome}
                                 onChange={(e) => setNome(e.target.value)}
-                                className="mt-1 w-full rounded-md border border-[#D3D3D3] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                className="mt-1 w-full rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                             />
                         </div>
 
@@ -143,7 +182,7 @@ export default function CadastrarProjeto() {
                                     type="text"
                                     disabled
                                     value={nomeSolicitante}
-                                    className="mt-1 w-full rounded-md border border-[#D3D3D3] bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none"
+                                    className="mt-1 w-full rounded-md border border-[#BABABA] bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none"
                                 />
                             </div>
 
@@ -155,8 +194,9 @@ export default function CadastrarProjeto() {
                                 <input
                                     type="text"
                                     required
-                                    value="Bruno"
-                                    className="mt-1 w-full rounded-md border border-[#D3D3D3] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    value={coordenador}
+                                    onChange={(e) => setCoordenador(e.target.value)}
+                                    className="mt-1 w-full rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                             </div>
 
@@ -170,7 +210,9 @@ export default function CadastrarProjeto() {
                                 <input
                                     type="date"
                                     required
-                                    className="mt-1 w-full min-w-[180px] rounded-md border border-[#D3D3D3] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    value={previsaoInicio}
+                                    onChange={(e) => setPrevisaoInicio(e.target.value)}
+                                    className="mt-1 w-full min-w-[180px] rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                             </div>
 
@@ -182,7 +224,9 @@ export default function CadastrarProjeto() {
                                 <input
                                     type="date"
                                     required
-                                    className="mt-1 w-full min-w-[180px] rounded-md border border-[#D3D3D3] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    value={previsaoTermino}
+                                    onChange={(e) => setPrevisaoTermino(e.target.value)}
+                                    className="mt-1 w-full min-w-[180px] rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                             </div>
 
@@ -213,7 +257,7 @@ export default function CadastrarProjeto() {
                                             }
                                             setValor(v);
                                         }}
-                                        className="w-full rounded-md border border-[#D3D3D3] bg-white py-2 pl-10 pr-3 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                        className="w-full rounded-md border border-[#BABABA] bg-white py-2 pl-10 pr-3 text-sm text-gray-500 outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                     />
                                 </div>
                             </div>
@@ -227,7 +271,7 @@ export default function CadastrarProjeto() {
                             rows={5}
                             value={descricao}
                             onChange={(e) => setDescricao(e.target.value)}
-                            className="mt-1 w-full rounded-md border border-[#D3D3D3] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                            className="mt-1 w-full rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                         />
                     </div>
 
@@ -237,15 +281,15 @@ export default function CadastrarProjeto() {
                             <label className="block text-sm font-semibold text-[#2C382D]">
                                 Equipe executora
                             </label>
-                            <div className="mt-1 flex h-[240px] w-full flex-col rounded-md border border-[#D3D3D3] bg-white px-3 py-2">
+                            <div className="mt-1 flex h-[240px] w-full flex-col rounded-md border border-[#BABABA] bg-white px-3 py-2">
                                 <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-5 [scrollbar-gutter:stable]">
                                 {equipe.map((nome, i) => (
                                     <li
                                         key={i}
                                         className={
                                             i === 0
-                                            ? "mt-1 w-full rounded-md border border-[#D3D3D3] bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none flex items-center justify-between"
-                                            : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-[#D3D3D3]"
+                                            ? "mt-1 w-full rounded-md border border-[#BABABA] bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none flex items-center justify-between"
+                                            : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-[#BABABA]"
                                         }
                                         >
                                         <span className="flex items-center gap-2">
@@ -278,7 +322,7 @@ export default function CadastrarProjeto() {
                                     }
                                     }}
                                     placeholder="Nome do integrante"
-                                    className="flex-1 rounded-md border border-[#D3D3D3] px-2 py-1 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    className="flex-1 rounded-md border border-[#BABABA] px-2 py-1 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                                 <button
                                     type="button"
@@ -298,12 +342,12 @@ export default function CadastrarProjeto() {
                             <label className="block text-sm font-semibold text-[#2C382D]">
                                 Arquivos
                             </label>
-                            <div className="mt-1 flex min-h-[240px] h-xl w-full flex-col rounded-md border border-[#D3D3D3] bg-white px-3 py-2">
+                            <div className="mt-1 flex min-h-[240px] h-xl w-full flex-col rounded-md border border-[#BABABA] bg-white px-3 py-2">
                                 <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-5 [scrollbar-gutter:stable]">
                                 {arquivos.map((arquivo, i) => (
                                     <li
                                     key={i}
-                                    className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-[#D3D3D3]"
+                                    className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-[#BABABA]"
                                     >
                                     <span className="flex min-w-0 items-center gap-2">
                                         <PaperClipIcon className="h-4 w-4 shrink-0" />

@@ -1,18 +1,19 @@
 # API web que lê os editais do banco e entrega em JSON para o front-end.
-
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Query
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 from pathlib import Path
-
+from decimal import Decimal
+import uuid
 from banco.conexao import conectar
 from banco import repositorio
 from pipeline import executar_pipeline
 from auth import gerar_hash, verificar_senha
-
 from datetime import date
+
+PASTA_UPLOADS = Path(__file__).parent / "uploads" / "projetos"
 
 app = FastAPI(title="API Editais PD&I")
 
@@ -24,9 +25,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.get("/teste")
 def teste():
     return {"ok": True}
+
 
 @app.get("/editais")
 def listar_editais(tag: List[str] = Query(default=[])):
@@ -55,7 +58,6 @@ def detalhar_edital(edital_id: int):
 @app.post("/pipeline/executar")
 def rodar_pipeline(tarefas: BackgroundTasks, fonte: List[str] = Query(default=[])):
     """Dispara o scraping+resumo+banco em segundo plano para as fontes escolhidas.
-
     Aceita um ou mais ?fonte=... (FAPESC, FINEP, CNPQ, CAPES). Sem fonte, usa FAPESC.
     """
     tarefas.add_task(executar_pipeline, fonte)
@@ -95,33 +97,45 @@ def login_usuario(credenciais: CredenciaisUsuario):
         conn.close()
 
 
-class NovoProjeto(BaseModel):
+# ---------------------------------------------------------------------------
+# Projetos
+# ---------------------------------------------------------------------------
+
+class ProjetoCriar(BaseModel):
     nome: str
-    descricao: str = ""
-    data: date
+    descricao: Optional[str] = None
+    valor: Optional[Decimal] = None
+    previsao_inicio: Optional[date] = None
+    previsao_termino: Optional[date] = None
     edital_id: int
     usuario_id: int
 
-class AtualizarProjeto(BaseModel):
+
+class ProjetoAtualizar(BaseModel):
+    nome: Optional[str] = None
+    descricao: Optional[str] = None
+    valor: Optional[Decimal] = None
+    previsao_inicio: Optional[date] = None
+    previsao_termino: Optional[date] = None
+
+
+class MembroCriar(BaseModel):
     nome: str
-    descricao: str = ""
-    data: date
 
 
 @app.post("/projetos")
-def criar_projeto(projeto: NovoProjeto):
+def criar_projeto(projeto: ProjetoCriar):
     conn = conectar()
     try:
-        if repositorio.buscar_edital(conn, projeto.edital_id) is None:
-            raise HTTPException(status_code=404, detail="Edital não encontrado")
-        novo_id = repositorio.inserir_projeto(conn, projeto.dict())
-        return {"id": novo_id, **projeto.dict()}
+        novo_id = repositorio.criar_projeto(conn, projeto.model_dump())
+        return repositorio.buscar_projeto(conn, novo_id)
     finally:
         conn.close()
 
 
 @app.get("/projetos")
-def listar_projetos(usuario_id: int = Query(None), edital_id: int = Query(None)):
+def listar_projetos(usuario_id: Optional[int] = None, edital_id: Optional[int] = None):
+    """Lista projetos. Filtra opcionalmente por ?usuario_id=... e/ou ?edital_id=..."""
     conn = conectar()
     try:
         return repositorio.listar_projetos(conn, usuario_id, edital_id)
@@ -142,13 +156,14 @@ def detalhar_projeto(projeto_id: int):
 
 
 @app.put("/projetos/{projeto_id}")
-def atualizar_projeto(projeto_id: int, projeto: AtualizarProjeto):
+def atualizar_projeto(projeto_id: int, projeto: ProjetoAtualizar):
     conn = conectar()
     try:
-        atualizado_id = repositorio.atualizar_projeto(conn, projeto_id, projeto.dict())
+        atualizado_id = repositorio.atualizar_projeto(
+            conn, projeto_id, projeto.model_dump(exclude_unset=True))
         if atualizado_id is None:
             raise HTTPException(status_code=404, detail="Projeto não encontrado")
-        return {"id": projeto_id, **projeto.dict()}
+        return repositorio.buscar_projeto(conn, atualizado_id)
     finally:
         conn.close()
 
@@ -157,10 +172,125 @@ def atualizar_projeto(projeto_id: int, projeto: AtualizarProjeto):
 def deletar_projeto(projeto_id: int):
     conn = conectar()
     try:
-        removido_id = repositorio.remover_projeto(conn, projeto_id)
+        removido_id = repositorio.deletar_projeto(conn, projeto_id)
         if removido_id is None:
             raise HTTPException(status_code=404, detail="Projeto não encontrado")
-        return {"mensagem": "Projeto removido"}
+        return {"id": removido_id, "removido": True}
+    finally:
+        conn.close()
+
+
+# --- Membros (sub-recurso de projetos) --------------------------------------
+
+@app.post("/projetos/{projeto_id}/membros")
+def adicionar_membro(projeto_id: int, membro: MembroCriar):
+    conn = conectar()
+    try:
+        if repositorio.buscar_projeto(conn, projeto_id) is None:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado")
+        novo_id = repositorio.adicionar_membro(conn, projeto_id, membro.nome)
+        return {"id": novo_id, "projeto_id": projeto_id, "nome": membro.nome}
+    finally:
+        conn.close()
+
+
+@app.get("/projetos/{projeto_id}/membros")
+def listar_membros(projeto_id: int):
+    conn = conectar()
+    try:
+        return repositorio.listar_membros(conn, projeto_id)
+    finally:
+        conn.close()
+
+
+@app.delete("/projetos/{projeto_id}/membros/{membro_id}")
+def remover_membro(projeto_id: int, membro_id: int):
+    conn = conectar()
+    try:
+        removido_id = repositorio.remover_membro(conn, projeto_id, membro_id)
+        if removido_id is None:
+            raise HTTPException(status_code=404, detail="Membro não encontrado")
+        return {"id": removido_id, "removido": True}
+    finally:
+        conn.close()
+
+
+# --- Arquivos (sub-recurso de projetos) --------------------------------------
+# Observação: aqui só é registrada a referência do arquivo (nome/caminho/tamanho).
+# O upload físico do arquivo (salvar em disco/S3/etc.) depende de como seu
+# projeto trata uploads hoje — ajuste este endpoint para receber um
+# `UploadFile` do FastAPI se quiser fazer o upload nesta mesma chamada.
+
+class ArquivoCriar(BaseModel):
+    nome_arquivo: str
+    caminho_arquivo: str
+    tamanho_bytes: Optional[int] = None
+
+
+@app.post("/projetos/{projeto_id}/arquivos")
+def adicionar_arquivo(projeto_id: int, arquivo: ArquivoCriar):
+    conn = conectar()
+    try:
+        if repositorio.buscar_projeto(conn, projeto_id) is None:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado")
+        novo_id = repositorio.adicionar_arquivo(
+            conn, projeto_id, arquivo.nome_arquivo,
+            arquivo.caminho_arquivo, arquivo.tamanho_bytes,
+        )
+        return {"id": novo_id, "projeto_id": projeto_id, **arquivo.model_dump()}
+    finally:
+        conn.close()
+
+
+@app.post("/projetos/{projeto_id}/arquivos/upload")
+async def enviar_arquivos(projeto_id: int, arquivos: List[UploadFile] = File(...)):
+    """Recebe um ou mais arquivos (multipart/form-data, campo 'arquivos'),
+    salva em disco e registra a referência no banco."""
+    conn = conectar()
+    try:
+        if repositorio.buscar_projeto(conn, projeto_id) is None:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado")
+
+        pasta_projeto = PASTA_UPLOADS / str(projeto_id)
+        pasta_projeto.mkdir(parents=True, exist_ok=True)
+
+        salvos = []
+        for arquivo in arquivos:
+            nome_no_disco = f"{uuid.uuid4().hex}_{arquivo.filename}"
+            caminho = pasta_projeto / nome_no_disco
+            conteudo = await arquivo.read()
+            caminho.write_bytes(conteudo)
+
+            novo_id = repositorio.adicionar_arquivo(
+                conn, projeto_id, arquivo.filename, str(caminho), len(conteudo)
+            )
+            salvos.append({
+                "id": novo_id,
+                "nome_arquivo": arquivo.filename,
+                "tamanho_bytes": len(conteudo),
+            })
+        return salvos
+    finally:
+        conn.close()
+
+
+@app.get("/projetos/{projeto_id}/arquivos")
+def listar_arquivos(projeto_id: int):
+    conn = conectar()
+    try:
+        return repositorio.listar_arquivos(conn, projeto_id)
+    finally:
+        conn.close()
+
+
+@app.delete("/projetos/{projeto_id}/arquivos/{arquivo_id}")
+def remover_arquivo(projeto_id: int, arquivo_id: int):
+    conn = conectar()
+    try:
+        removido_id = repositorio.remover_arquivo(conn, projeto_id, arquivo_id)
+        if removido_id is None:
+            raise HTTPException(status_code=404, detail="Arquivo não encontrado")
+        return {"id": removido_id, "removido": True}
     finally:
         conn.close()
 

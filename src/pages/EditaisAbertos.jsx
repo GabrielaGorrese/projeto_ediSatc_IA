@@ -89,7 +89,7 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
 function RecomendadoCard({ id, titulo, tags }) {
   return (
     <Link
-      to={`/edital/${id}`}
+      to={`/editais/${id}`}
       className="relative block overflow-hidden rounded-lg border border-[#B1B1B1] bg-white p-4 pl-6 transition hover:border-[#348953] hover:shadow-md"
     >
       <span className="absolute left-0 top-0 h-full w-1.5 bg-[#FFA500]" />

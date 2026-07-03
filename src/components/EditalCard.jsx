@@ -34,7 +34,7 @@ export default function EditalCard({ edital, novo = false }) {
   const status = statusEdital(edital.prazo_final);
   return (
     <Link
-      to={`/edital/${edital.id}`}
+      to={`/editais/${edital.id}`}
       className={
         "flex flex-col rounded-2xl border bg-white p-5 transition hover:border-[#348953] hover:shadow-md " +
         (novo ? "border-[#348953] ring-2 ring-[#348953]/30" : "border-[#B1B1B1]")

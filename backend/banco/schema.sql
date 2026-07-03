@@ -32,14 +32,34 @@ CREATE TABLE IF NOT EXISTS usuarios (
 );
 
 CREATE TABLE IF NOT EXISTS projetos (
-    id           SERIAL PRIMARY KEY,
-    nome         TEXT NOT NULL,
-    descricao    TEXT,
-    data_criacao DATE,
-    edital_id    INTEGER NOT NULL,
-    usuario_id   INTEGER NOT NULL,
-    criado_em    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    id                  SERIAL PRIMARY KEY,
+    nome                VARCHAR(255) NOT NULL,
+    descricao           TEXT,
+    valor               NUMERIC(12, 2),
+    previsao_inicio     DATE,
+    previsao_termino    DATE,
+    edital_id           INTEGER NOT NULL,
+    usuario_id          INTEGER NOT NULL,
+    criado_em           TIMESTAMP DEFAULT now(),
     FOREIGN KEY (edital_id) REFERENCES editais(id),
-    FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
 
+    CHECK (previsao_termino >= previsao_inicio)
+);
+
+CREATE TABLE IF NOT EXISTS projeto_membros (
+    id          SERIAL PRIMARY KEY,
+    projeto_id  INTEGER NOT NULL,
+    nome        VARCHAR(255) NOT NULL,
+    FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS projeto_arquivos (
+    id              SERIAL PRIMARY KEY,
+    projeto_id      INTEGER NOT NULL,
+    nome_arquivo    VARCHAR(255) NOT NULL,
+    caminho_arquivo TEXT NOT NULL,
+    tamanho_bytes   INTEGER,
+    enviado_em      TIMESTAMP DEFAULT now(),
+    FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE
 );
