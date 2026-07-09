@@ -1,11 +1,21 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
+import { FolderIcon } from "@heroicons/react/24/outline";
+import { UserCircleIcon, ChevronRightIcon } from "@heroicons/react/24/solid";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
+
+function parseData(valor) {
+  if (!valor || valor === "--") return null;
+  const m = String(valor).match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  const d = new Date(valor);
+  return isNaN(d) ? null : d;
+}
 
 function formatarData(valor) {
   if (!valor || valor === "--") return "—";
@@ -80,12 +90,30 @@ export default function EditalDetalhePage() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
+  const [projetos, setProjetos] = useState([]);
+  const [carregandoProjetos, setCarregandoProjetos] = useState(true);
+
   useEffect(() => {
     apiFetch(`/editais/${id}`)
       .then(setEdital)
       .catch((err) => setErro(err.message))
       .finally(() => setCarregando(false));
   }, [id]);
+
+  // Busca todos os projetos e filtra os que pertencem a este edital
+  // (mesma lógica de ProjetosCadastrados.jsx, só que já filtrada por um único edital_id)
+  useEffect(() => {
+    setCarregandoProjetos(true);
+    apiFetch("/projetos")
+      .then(setProjetos)
+      .catch((err) => console.error("Erro ao carregar projetos:", err))
+      .finally(() => setCarregandoProjetos(false));
+  }, []);
+
+  const projetosDoEdital = useMemo(
+    () => projetos.filter((p) => p.edital_id === Number(id)),
+    [projetos, id]
+  );
 
   const infos = edital
     ? [
@@ -108,18 +136,6 @@ export default function EditalDetalhePage() {
       <SideBar className="h-full flex-shrink-0"/>
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-6 py-6 sm:px-10 sm:py-8">
         <Header modo="voltar" voltarPara="/editais-abertos" />
-
-        {/*
-        <div className="flex items-center justify-between border-b border-[#CCCCCC] pb-4">
-          <Link
-            to="/editais-abertos"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-[#348953] hover:underline"
-          >
-            <span aria-hidden="true">←</span> Voltar para editais
-          </Link>
-          <span aria-hidden="true" className="h-9 w-9 rounded-full bg-[#D9D9D9]" />
-        </div>
-        */}
 
         {carregando && (
           <p className="mt-12 text-center text-gray-500">Carregando edital...</p>
@@ -221,6 +237,50 @@ export default function EditalDetalhePage() {
                 </section>
               </>
             )}
+
+            <div className="my-8 border-t border-[#CCCCCC]" />
+            <section>
+              <SectionTitle icon={<FolderIcon className="h-5 w-5" />}>
+                Projetos cadastrados
+              </SectionTitle>
+
+              <div className="mt-6 rounded-md border border-[#CCCCCC] bg-[#FCFCFC] px-6 py-6">
+                {carregandoProjetos ? (
+                  <p className="text-sm text-gray-400">Carregando projetos...</p>
+                ) : projetosDoEdital.length === 0 ? (
+                  <p className="text-sm text-gray-400">Nenhum projeto cadastrado ainda.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {projetosDoEdital.map((p) => (
+                      <li
+                        key={p.id}
+                        className="relative flex justify-between rounded-lg border border-[#E5E5E5] bg-white px-3 py-2 transition hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
+                      >
+                        <Link to={`/projetos/${p.id}`} className="absolute inset-0 z-10" />
+
+                        <span className="flex w-212 items-center gap-2 min-w-0">
+                          <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
+                          <span className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">
+                              {p.nome}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              {new Date(p.criado_em).toLocaleDateString("pt-BR")}
+                            </p>
+                          </span>
+                        </span>
+
+                        <span className="flex w-72 items-center justify-end gap-2">
+                          <p className="text-xs text-gray-500">{p.solicitante}</p>
+                          <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />
+                          <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
 
             <div className="mt-8 border-t border-[#CCCCCC]" />
           </>

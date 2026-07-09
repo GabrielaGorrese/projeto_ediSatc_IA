@@ -2,6 +2,17 @@ import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 
 export default function CadastrarProjeto() {
+
+    // template backend
+    const [dados, setDados] = useState([]);      // guarda o resultado
+    const [carregando, setCarregando] = useState(true); // estado de loading
+    useEffect(() => {
+    apiFetch("/algum-endpoint")
+        .then(setDados)
+        .catch((err) => console.error(err))
+        .finally(() => setCarregando(false));
+    }, [/* dependências, ex: id da URL */]);
+
     return (
     <div className="flex h-screen overflow-hidden" style={{ background: '#fff' }}>
         <SideBar className="h-full flex-shrink-0"/>
@@ -11,6 +22,7 @@ export default function CadastrarProjeto() {
                 <h2 className="text-2xl font-bold text-[#2C382D]">Título</h2>
             </div>
         </main>
+        
         
     </div>
     );

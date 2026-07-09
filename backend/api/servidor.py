@@ -104,6 +104,8 @@ def login_usuario(credenciais: CredenciaisUsuario):
 class ProjetoCriar(BaseModel):
     nome: str
     descricao: Optional[str] = None
+    solicitante: str
+    coordenador: str
     valor: Optional[Decimal] = None
     previsao_inicio: Optional[date] = None
     previsao_termino: Optional[date] = None
@@ -114,6 +116,8 @@ class ProjetoCriar(BaseModel):
 class ProjetoAtualizar(BaseModel):
     nome: Optional[str] = None
     descricao: Optional[str] = None
+    solicitante: Optional[str] = None
+    coordenador: Optional[str] = None
     valor: Optional[Decimal] = None
     previsao_inicio: Optional[date] = None
     previsao_termino: Optional[date] = None

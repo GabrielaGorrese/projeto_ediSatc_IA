@@ -18,7 +18,8 @@ export default function CadastrarProjeto() {
 
     const [nome, setNome] = useState("");
     const [descricao, setDescricao] = useState("");
-    const [coordenador, setCoordenador] = useState("Bruno");
+    const [solicitante, setSolicitante] = useState("");
+    const [coordenador, setCoordenador] = useState("");
     const [previsaoInicio, setPrevisaoInicio] = useState("");
     const [previsaoTermino, setPrevisaoTermino] = useState("");
     const [enviando, setEnviando] = useState(false);
@@ -63,7 +64,6 @@ export default function CadastrarProjeto() {
         setEquipe((atual) => atual.filter((_, i) => i !== index));
     }
 
-    // Converte "1234,56" (formato do input) para 1234.56 (número para a API)
     function valorParaNumero(v) {
         if (!v) return null;
         const normalizado = v.replace(",", ".");
@@ -84,12 +84,13 @@ export default function CadastrarProjeto() {
     setErroEnvio("");
 
     try {
-        // 1) Cria o projeto
         const projeto = await apiFetch("/projetos", {
             method: "POST",
             body: JSON.stringify({
                 nome,
                 descricao,
+                solicitante: nomeSolicitante,
+                coordenador,
                 valor: valorParaNumero(valor),
                 previsao_inicio: previsaoInicio || null,
                 previsao_termino: previsaoTermino || null,
@@ -100,7 +101,6 @@ export default function CadastrarProjeto() {
 
         const projetoId = projeto.id;
 
-        // 2) Registra os membros da equipe (inclui o solicitante)
         await Promise.all(
             equipe.map((nomeMembro) =>
                 apiFetch(`/projetos/${projetoId}/membros`, {
@@ -110,14 +110,10 @@ export default function CadastrarProjeto() {
             )
         );
 
-        // 3) Envia os arquivos anexados, se houver
         if (arquivos.length > 0) {
             const formData = new FormData();
             arquivos.forEach((arquivo) => formData.append("arquivos", arquivo));
 
-            // headers: {} sobrescreve o "Content-Type: application/json" padrão
-            // do apiFetch, deixando o navegador definir sozinho o
-            // "multipart/form-data; boundary=..." correto para o FormData.
             await apiFetch(`/projetos/${projetoId}/arquivos/upload`, {
                 method: "POST",
                 headers: {},
@@ -125,7 +121,7 @@ export default function CadastrarProjeto() {
             });
         }
 
-        navigate(`/editais/${id}`);
+        navigate("/projetos-cadastrados", { state: { projetoCriado: true } });
         } catch (err) {
         setErroEnvio(err.message || "Erro ao cadastrar projeto");
         } finally {
@@ -267,7 +263,6 @@ export default function CadastrarProjeto() {
                             Informações adicionais
                         </label>
                         <textarea
-                            required
                             rows={5}
                             value={descricao}
                             onChange={(e) => setDescricao(e.target.value)}

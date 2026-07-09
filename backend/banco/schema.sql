@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS projetos (
     id                  SERIAL PRIMARY KEY,
     nome                VARCHAR(255) NOT NULL,
     descricao           TEXT,
+    solicitante         VARCHAR(255) NOT NULL,
+    coordenador         VARCHAR(255) NOT NULL,
     valor               NUMERIC(12, 2),
     previsao_inicio     DATE,
     previsao_termino    DATE,

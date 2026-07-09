@@ -144,10 +144,10 @@ def buscar_usuario(conn, email):
 def criar_projeto(conn, projeto):
     sql = """
         INSERT INTO projetos(
-            nome, descricao, valor, previsao_inicio, previsao_termino,
+            nome, descricao, solicitante, coordenador, valor, previsao_inicio, previsao_termino,
             edital_id, usuario_id
         ) VALUES(
-            %(nome)s, %(descricao)s, %(valor)s, %(previsao_inicio)s,
+            %(nome)s, %(descricao)s, %(solicitante)s, %(coordenador)s, %(valor)s, %(previsao_inicio)s,
             %(previsao_termino)s, %(edital_id)s, %(usuario_id)s
         )
         RETURNING id;
@@ -155,6 +155,8 @@ def criar_projeto(conn, projeto):
     params = {
         "nome": projeto["nome"],
         "descricao": projeto.get("descricao"),
+        "solicitante": projeto["solicitante"],
+        "coordenador": projeto["coordenador"],
         "valor": projeto.get("valor"),
         "previsao_inicio": projeto.get("previsao_inicio"),
         "previsao_termino": projeto.get("previsao_termino"),
@@ -194,7 +196,7 @@ def buscar_projeto(conn, projeto_id):
 
 def atualizar_projeto(conn, projeto_id, dados):
     campos_permitidos = {
-        "nome", "descricao", "valor", "previsao_inicio", "previsao_termino",
+        "nome", "descricao", "solicitante", "coordenador", "valor", "previsao_inicio", "previsao_termino",
     }
     atualizacoes = {k: v for k, v in dados.items() if k in campos_permitidos and v is not None}
     if not atualizacoes:

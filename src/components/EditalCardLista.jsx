@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { FolderPlusIcon } from "@heroicons/react/24/solid";
+import { FolderIcon, UserCircleIcon, ChevronRightIcon } from "@heroicons/react/24/solid";
 
 function parseData(valor) {
   if (!valor || valor === "--") return null;
@@ -30,54 +30,86 @@ function CategoriaTag({ children }) {
   );
 }
 
-export default function EditalCardLista({ edital, novo = false }) {
+export default function EditalCardLista({ edital, novo = false, projetos = [] }) {
   const status = statusEdital(edital.prazo_final);
+
   return (
-    <Link
-      to={`/editais/${edital.id}`}
+    <div>
+    <div
       className={
-        "flex flex-col rounded-2xl border bg-white p-5 transition hover:border-[#348953] hover:shadow-md " +
+        "relative z-10 -mb-6 w-full flex flex-col rounded-2xl border bg-white p-5 transition hover:border-[#348953] shadow-sm hover:shadow-lg " +
         (novo ? "border-[#348953] ring-2 ring-[#348953]/30" : "border-[#B1B1B1]")
       }
     >
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-xs text-[#313B31]">
-          <span
-            className={
-              "h-2.5 w-2.5 rounded-full " +
-              (status === "A vencer" ? "bg-[#FFA500]" : status === "Vencido" ? "bg-red-400" : "bg-gray-400")
-            }
-          />
-          {status}
-          {novo && (
-            <span className="rounded-full bg-[#348953] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-              Novo
-            </span>
-          )}
-        </span>
-        <span className="rounded bg-[#E4D317]/20 px-2.5 py-1 text-sm font-semibold text-[#A8802B]">
-          {formatarData(edital.prazo_final)}
-        </span>
-      </div>
-
-      <div className="mt-3 h-0.5 rounded bg-[#FFA500]" />
-
-      <h3 className="mt-4 font-bold leading-snug text-[#2C382D]">{edital.titulo}</h3>
-      <p className="mt-3 text-xs leading-relaxed text-gray-500 line-clamp-3">
-        {edital.objetivo_principal || "—"}
-      </p>
-
-      <div className="flex items-center justify-between pt-5">
-        <div>
-          {edital.tag && <CategoriaTag>{edital.tag}</CategoriaTag>}
-        </div>
-        <Link to={`/editais/${edital.id}/cadastrar-projeto`}>
-          <span className="flex items-center gap-1.5 rounded-full bg-[#348953] px-3 py-3 text-[10px] font-bold uppercase tracking-wide text-white">
-            <FolderPlusIcon className="h-4 w-4" />
+      {/* Cabeçalho do edital: versão simplificada (só status/prazo + título) */}
+      <Link to={`/editais/${edital.id}`} className="flex flex-col">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 text-xs text-[#313B31]">
+            <span
+              className={
+                "h-2.5 w-2.5 rounded-full " +
+                (status === "A vencer"
+                  ? "bg-[#FFA500]"
+                  : status === "Vencido"
+                  ? "bg-red-400"
+                  : "bg-gray-400")
+              }
+            />
+            {status}
+            {novo && (
+              <span className="rounded-full bg-[#348953] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                Novo
+              </span>
+            )}
           </span>
-        </Link>
+          <span className="rounded bg-[#E4D317]/20 px-2.5 py-1 text-sm font-semibold text-[#A8802B]">
+            {formatarData(edital.prazo_final)}
+          </span>
+        </div>
+
+        <div className="mt-3 h-0.5 rounded bg-[#FFA500]" />
+
+        <h3 className="mt-4 font-bold leading-snug text-[#2C382D]">{edital.titulo}</h3>
+      </Link>
+
+      {/* Projetos cadastrados sob este edital 
+      
+      */}
+    </div>
+    <div className={
+        "flex flex-col border border-[#B1B1B1] rounded-xl bg-[#FAFAFA] p-5 pt-8 "
+      }>
+
+        {projetos.length === 0 ? (
+          <p className="mt-2 text-xs text-gray-400">Nenhum projeto cadastrado ainda.</p>
+        ) : (
+          <ul className="mt-2 space-y-2 ">
+            {projetos.map((p) => (
+              <li
+                key={p.id}
+                className="flex justify-between rounded-lg border border-[#E5E5E5] bg-[#FCFCFC] px-3 py-2 hover:border-[#348953] hover:shadow-sm hover:cursor-pointer transition"
+              >
+                <Link to={`/projetos/${p.id}`} className="flex w-full items-center justify-between gap-2">
+                  <span className="flex items-center w-86 gap-2 min-w-0">
+                    <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
+                    <span className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">{p.nome}</p>
+                        <p className="text-xs text-gray-500">{new Date(p.criado_em).toLocaleDateString('pt-BR')}</p>
+                    </span>
+                  </span>
+                  
+                  <span className="flex w-56 items-center justify-end gap-2">
+                    <p className="text-xs text-gray-500">{p.solicitante}</p>
+                    <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />
+                    <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-    </Link>
+    </div>
   );
 }
 
