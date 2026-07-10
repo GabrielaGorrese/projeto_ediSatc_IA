@@ -280,6 +280,14 @@ def listar_arquivos(conn, projeto_id):
             (projeto_id,),
         )
         return cur.fetchall()
+    
+def buscar_arquivo(conn, arquivo_id):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT * FROM projeto_arquivos WHERE id = %s",
+            (arquivo_id,),
+        )
+        return cur.fetchone()
 
 
 def remover_arquivo(conn, projeto_id, arquivo_id):

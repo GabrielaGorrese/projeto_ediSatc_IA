@@ -2,6 +2,7 @@
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List, Optional
 from pathlib import Path
@@ -295,6 +296,17 @@ def remover_arquivo(projeto_id: int, arquivo_id: int):
         if removido_id is None:
             raise HTTPException(status_code=404, detail="Arquivo não encontrado")
         return {"id": removido_id, "removido": True}
+    finally:
+        conn.close()
+
+@app.get("/projetos/{projeto_id}/arquivos/{arquivo_id}/download")
+def baixar_arquivo(projeto_id: int, arquivo_id: int):
+    conn = conectar()
+    try:
+        arquivo = repositorio.buscar_arquivo(conn, arquivo_id)
+        if arquivo is None or arquivo["projeto_id"] != projeto_id:
+            raise HTTPException(status_code=404, detail="Arquivo não encontrado")
+        return FileResponse(arquivo["caminho_arquivo"], filename=arquivo["nome_arquivo"])
     finally:
         conn.close()
 

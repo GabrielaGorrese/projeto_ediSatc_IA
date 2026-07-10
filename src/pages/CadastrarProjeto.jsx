@@ -147,7 +147,7 @@ export default function CadastrarProjeto() {
 
             {edital && (
             <>
-                <p className="mt-4 max-w-2xl text-sm leading-relaxed text-gray-500">
+                <p className="mt-1 text-sm text-gray-600 max-w-2xl">
                     {edital.titulo}
                 </p>
                 <div className="mt-8 border-t border-[#CCCCCC]" />

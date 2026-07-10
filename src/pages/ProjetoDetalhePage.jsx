@@ -3,7 +3,14 @@ import { useParams } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { UserCircleIcon, FolderIcon } from "@heroicons/react/24/solid";
+import { UserCircleIcon, FolderIcon, UserIcon, PaperClipIcon } from "@heroicons/react/24/solid";
+
+function formatarTamanho(bytes) {
+  if (bytes == null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export default function ProjetoDetalhePage() {
   const { id } = useParams();
@@ -13,29 +20,46 @@ export default function ProjetoDetalhePage() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
 
-  useEffect(() => {
-    setCarregando(true);
-    setErro(null);
+  const [tituloEdital, setTituloEdital] = useState("");
+  const [membros, setMembros] = useState([]);
+  const [arquivos, setArquivos] = useState([]);
 
-    apiFetch(`/projetos/${id}`)
-      .then((dadosProjeto) => {
+  useEffect(() => {
+    async function carregar() {
+      setCarregando(true);
+      setErro(null);
+      try {
+        const dadosProjeto = await apiFetch(`/projetos/${id}`);
         setProjeto(dadosProjeto);
         setNomeUsuario(dadosProjeto.nome_usuario || "—");
-      })
-      .catch((err) => {
+
+        if (dadosProjeto.edital_id) {
+          const edital = await apiFetch(`/editais/${dadosProjeto.edital_id}`);
+          setTituloEdital(edital?.titulo || "—");
+        }
+
+        const [membrosData, arquivosData] = await Promise.all([
+          apiFetch(`/projetos/${id}/membros`),
+          apiFetch(`/projetos/${id}/arquivos`),
+        ]);
+        setMembros(membrosData || []);
+        setArquivos(arquivosData || []);
+      } catch (err) {
         console.error("Erro ao carregar projeto:", err);
         setErro("Não foi possível carregar os dados do projeto.");
-      })
-      .finally(() => {
+      } finally {
         setCarregando(false);
-      });
+      }
+    }
+
+    carregar();
   }, [id]);
 
-  return (
+    return (
     <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
       <SideBar className="h-full flex-shrink-0" />
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-6 py-6 sm:px-10 sm:py-8">
-        <Header modo="voltar" voltarPara="/editais-abertos" />
+        <Header modo="voltar"/>
 
         {carregando ? (
           <p className="mt-10 text-center text-gray-500">Carregando projeto...</p>
@@ -46,42 +70,113 @@ export default function ProjetoDetalhePage() {
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 className="text-2xl font-bold text-[#2C382D]">{projeto.nome}</h2>
+              <h2 className="text-2xl font-bold text-[#2C382D] max-w-4xl">{projeto.nome}</h2>
             </div>
 
-            <div className="mt-6 flex flex-col gap-6 rounded-xl border border-[#E5E5E5] bg-[#FCFCFC] p-6">
-              <div className="flex items-center gap-3">
-                <FolderIcon className="h-8 w-8 text-[#B1B1B1]" />
+            {tituloEdital && (
                 <div>
-                  <p className="text-lg font-semibold text-[#2C382D]">{projeto.nome}</p>
-                  <p className="text-xs text-gray-500">
-                    Criado em {new Date(projeto.criado_em).toLocaleDateString("pt-BR")}
-                  </p>
+                  <p className="mt-4 mb-8 text-sm text-gray-600 max-w-2xl">{tituloEdital}</p>
                 </div>
-              </div>
+              )}
+
+            <div className="mt-6 pr-24 flex flex-col gap-6 rounded-xl border border-[#E5E5E5] bg-[#FCFCFC] p-6">
 
               {projeto.descricao && (
                 <div>
                   <p className="text-sm font-semibold text-[#2C382D]">Descrição</p>
-                  <p className="mt-1 text-sm text-gray-600">{projeto.descricao}</p>
+                  <p className="mt-1 text-sm text-gray-600 text-justify">{projeto.descricao}</p>
                 </div>
               )}
 
-              {projeto.valor && (
-                <div>
-                  <p className="text-sm font-semibold text-[#2C382D]">Valor</p>
-                  <p className="mt-1 text-sm text-gray-600">
-                    R$ {projeto.valor.toFixed(2).replace(".", ",")}
-                  </p>
-                </div>
-              )}
+              <div className="flex flex-col gap-4 sm:flex-row sm:gap-8 border-t border-[#E5E5E5] pt-6">
 
-              {projeto.coordenador && (
-                <div>
-                  <p className="text-sm font-semibold text-[#2C382D]">Coordenador</p>
-                  <p className="mt-1 text-sm text-gray-600">{projeto.coordenador}</p>
+                {projeto.coordenador && (
+                  <div className="w-48">
+                    <p className="text-sm font-semibold text-[#2C382D]">Coordenador</p>
+                    <p className="mt-1 text-sm text-gray-600">{projeto.coordenador}</p>
+                  </div>
+                )}
+
+                <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
+
+                {projeto.valor && (
+                  <div className="w-48">
+                    <p className="text-sm font-semibold text-[#2C382D]">Valor</p>
+                    <p className="mt-1 text-sm text-gray-600">
+                      R$ {projeto.valor.toFixed(2).replace(".", ",")}
+                    </p>
+                  </div>
+                )}
+
+              </div>
+
+              <div className="flex flex-col gap-4 sm:flex-row sm:gap-8">
+
+                {projeto.previsao_inicio && (
+                  <div className="w-48">
+                    <p className="text-sm font-semibold text-[#2C382D]">Previsão de Início</p>
+                    <p className="mt-1 text-sm text-gray-600">{projeto.previsao_inicio}</p>
+                  </div>
+                )}
+
+                <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
+
+                {projeto.previsao_termino && (
+                  <div className="w-48">
+                    <p className="text-sm font-semibold text-[#2C382D]">Previsão de Término</p>
+                    <p className="mt-1 text-sm text-gray-600">{projeto.previsao_termino}</p>
+                  </div>
+                )}
+
+              </div>
+
+              {/* Equipe executora e Arquivos, lado a lado, igual ao layout de CadastrarProjeto */}
+              <div className="flex flex-col gap-4 border-t border-[#E5E5E5] pt-6 md:flex-row md:gap-8">
+
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-[#2C382D]">Equipe executora</p>
+                  {membros.length === 0 ? (
+                    <p className="mt-2 text-xs text-gray-400">Nenhum integrante cadastrado.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-2">
+                      {membros.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex items-center gap-2 rounded-md border border-[#E5E5E5] bg-white px-3 py-2 text-sm text-[#2C382D]"
+                        >
+                          <UserIcon className="h-4 w-4 text-[#B1B1B1]" />
+                          {m.nome}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-              )}
+
+                <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
+
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-[#2C382D]">Arquivos</p>
+                  {arquivos.length === 0 ? (
+                    <p className="mt-2 text-xs text-gray-400">Nenhum arquivo enviado.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-2">
+                      {arquivos.map((a) => (
+                        <li
+                          key={a.id}
+                          className="flex items-center gap-2 rounded-md border border-[#E5E5E5] bg-white px-3 py-2 text-sm text-[#2C382D]"
+                        >
+                          <PaperClipIcon className="h-4 w-4 shrink-0 text-[#B1B1B1]" />
+                          <span className="truncate">{a.nome_arquivo}</span>
+                          <span className="shrink-0 text-xs text-gray-400">
+                            {formatarTamanho(a.tamanho_bytes)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+              </div>
 
               <div className="flex items-center gap-2 border-t border-[#E5E5E5] pt-4">
                 <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />

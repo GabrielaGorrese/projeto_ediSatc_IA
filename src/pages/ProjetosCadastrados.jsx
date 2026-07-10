@@ -185,7 +185,7 @@ export default function ProjetosCadastrados() {
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-2xl font-bold text-[#2C382D]">Projetos Cadastrados</h2>
+          <h2 className="text-2xl font-bold text-[#2C382D]">Projetos cadastrados</h2>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-[#CCCCCC] bg-[#FCFCFC] p-4">

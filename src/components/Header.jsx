@@ -21,7 +21,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
       ) : (
         <button
           type="button"
-          onClick={() => (voltarPara ? navigate(voltarPara) : navigate(-1))}
+          onClick={() => (navigate(-1))}
           className="cursor-pointer flex flex-1 items-center gap-2 border border-transparent py-2 text-sm font-semibold text-[#2C382D] transition hover:text-[#348953]"
         >
           <ArrowLeftIcon className="h-4 w-4" />

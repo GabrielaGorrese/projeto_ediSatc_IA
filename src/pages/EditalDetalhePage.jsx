@@ -135,7 +135,7 @@ export default function EditalDetalhePage() {
     <div className="flex h-screen overflow-hidden" style={{ background: '#fff' }}>
       <SideBar className="h-full flex-shrink-0"/>
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-6 py-6 sm:px-10 sm:py-8">
-        <Header modo="voltar" voltarPara="/editais-abertos" />
+        <Header modo="voltar"/>
 
         {carregando && (
           <p className="mt-12 text-center text-gray-500">Carregando edital...</p>
