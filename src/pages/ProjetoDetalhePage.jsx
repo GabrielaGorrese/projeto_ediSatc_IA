@@ -79,7 +79,7 @@ export default function ProjetoDetalhePage() {
                 </div>
               )}
 
-            <div className="mt-6 pr-24 flex flex-col gap-6 rounded-xl border border-[#E5E5E5] bg-[#FCFCFC] p-6">
+            <div className="mt-6 flex flex-col gap-6 rounded-xl border border-borda bg-cinza p-6">
 
               {projeto.descricao && (
                 <div>
@@ -88,7 +88,7 @@ export default function ProjetoDetalhePage() {
                 </div>
               )}
 
-              <div className="flex flex-col gap-4 sm:flex-row sm:gap-8 border-t border-[#E5E5E5] pt-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:gap-8 border-t border-borda pt-6">
 
                 {projeto.coordenador && (
                   <div className="w-48">
@@ -131,7 +131,7 @@ export default function ProjetoDetalhePage() {
               </div>
 
               {/* Equipe executora e Arquivos, lado a lado, igual ao layout de CadastrarProjeto */}
-              <div className="flex flex-col gap-4 border-t border-[#E5E5E5] pt-6 md:flex-row md:gap-8">
+              <div className="flex flex-col gap-4 border-t border-borda pt-6 md:flex-row md:gap-8">
 
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-[#2C382D]">Equipe executora</p>
@@ -142,7 +142,7 @@ export default function ProjetoDetalhePage() {
                       {membros.map((m) => (
                         <li
                           key={m.id}
-                          className="flex items-center gap-2 rounded-md border border-[#E5E5E5] bg-white px-3 py-2 text-sm text-[#2C382D]"
+                          className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D]"
                         >
                           <UserIcon className="h-4 w-4 text-[#B1B1B1]" />
                           {m.nome}
@@ -160,25 +160,33 @@ export default function ProjetoDetalhePage() {
                     <p className="mt-2 text-xs text-gray-400">Nenhum arquivo enviado.</p>
                   ) : (
                     <ul className="mt-2 space-y-2">
-                      {arquivos.map((a) => (
-                        <li
-                          key={a.id}
-                          className="flex items-center gap-2 rounded-md border border-[#E5E5E5] bg-white px-3 py-2 text-sm text-[#2C382D]"
-                        >
-                          <PaperClipIcon className="h-4 w-4 shrink-0 text-[#B1B1B1]" />
-                          <span className="truncate">{a.nome_arquivo}</span>
-                          <span className="shrink-0 text-xs text-gray-400">
-                            {formatarTamanho(a.tamanho_bytes)}
-                          </span>
-                        </li>
-                      ))}
+                      {arquivos.map((a) => {
+                        const url = `http://localhost:8000/projetos/${id}/arquivos/${a.id}/download`;
+
+                        return (
+                          <li key={a.id}>
+                            <a
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
+                            >
+                              <PaperClipIcon className="h-4 w-4 shrink-0 text-[#B1B1B1]" />
+                              <span className="truncate flex-1">{a.nome_arquivo}</span>
+                              <span className="shrink-0 text-xs text-gray-400">
+                                {formatarTamanho(a.tamanho_bytes)}
+                              </span>
+                            </a>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
 
               </div>
 
-              <div className="flex items-center gap-2 border-t border-[#E5E5E5] pt-4">
+              <div className="flex items-center gap-2 border-t pt-6 border-borda pt-4">
                 <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />
                 <span className="text-sm text-gray-700">
                   Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante}</span>

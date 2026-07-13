@@ -3,8 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { FolderIcon } from "@heroicons/react/24/outline";
-import { UserCircleIcon, ChevronRightIcon } from "@heroicons/react/24/solid";
+import {  PaperClipIcon  } from "@heroicons/react/24/outline";
+import { UserCircleIcon, ChevronRightIcon, DocumentIcon, FolderIcon, CreditCardIcon, InformationCircleIcon, ClockIcon } from "@heroicons/react/24/solid";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
@@ -23,48 +23,6 @@ function formatarData(valor) {
   if (m) return `${m[1]}/${m[2]}/${m[3]}`;
   const d = new Date(valor);
   return isNaN(d) ? "—" : d.toLocaleDateString("pt-BR");
-}
-
-function Sparkle() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="#E4A11B" aria-hidden="true">
-      <path d="M12 2l1.6 5.4L19 9l-5.4 1.6L12 16l-1.6-5.4L5 9l5.4-1.6L12 2z" />
-      <path d="M18.5 14l.8 2.5 2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8.8-2.5z" />
-    </svg>
-  );
-}
-function ClockIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="#348953" strokeWidth="2" />
-      <path d="M12 7v5l3.5 2" stroke="#348953" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-function InfoIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="#348953" strokeWidth="2" />
-      <path d="M12 11v5" stroke="#348953" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="12" cy="7.7" r="1.2" fill="#348953" />
-    </svg>
-  );
-}
-function MoneyIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="6" width="18" height="12" rx="2" stroke="#348953" strokeWidth="2" />
-      <circle cx="12" cy="12" r="2.6" stroke="#348953" strokeWidth="2" />
-    </svg>
-  );
-}
-function DocIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M7 3h7l4 4v14H7z" stroke="#348953" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M14 3v4h4" stroke="#348953" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  );
 }
 
 function SectionTitle({ icon, children }) {
@@ -163,20 +121,21 @@ export default function EditalDetalhePage() {
               )}
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 {edital.tag && <CategoriaTag>{edital.tag}</CategoriaTag>}
-                <Sparkle />
               </div>
             </header>
 
             {prazos.length > 0 && (
               <>
-                <div className="my-8 border-t border-[#CCCCCC]" />
+                <div className="my-8 border-t border-borda" />
                 <section>
-                  <SectionTitle icon={<ClockIcon />}>Prazos importantes</SectionTitle>
+                  <SectionTitle icon={<ClockIcon className="h-5 w-5 fill-[#348953]" />}>
+                    Prazos importantes
+                  </SectionTitle>
                   <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
                     {prazos.map((p, i) => (
                       <div
                         key={i}
-                        className="rounded-md border border-[#CCCCCC] bg-[#FCFCFC] px-5 py-5 text-center"
+                        className="rounded-md border border-borda bg-cinza px-5 py-5 text-center"
                       >
                         <p className="text-sm text-gray-500">{p.label}</p>
                         <p className="mt-1 text-xl font-bold text-[#313B31]">{p.data}</p>
@@ -189,9 +148,12 @@ export default function EditalDetalhePage() {
 
             {infos.length > 0 && (
               <>
-                <div className="my-8 border-t border-[#CCCCCC]" />
+                <div className="my-8 border-t border-borda" />
                 <section>
-                  <SectionTitle icon={<InfoIcon />}>Informações adicionais</SectionTitle>
+                  <SectionTitle icon={<InformationCircleIcon className="h-5 w-5 fill-[#348953]" />}>
+                    Informações adicionais
+                  </SectionTitle>
+
                   <div className="mt-6 grid grid-cols-1 gap-x-12 gap-y-5 md:grid-cols-2">
                     {infos.map((info, i) => (
                       <div key={i} className="flex gap-3">
@@ -209,10 +171,12 @@ export default function EditalDetalhePage() {
 
             {edital.resumo_prazos && (
               <>
-                <div className="my-8 border-t border-[#CCCCCC]" />
+                <div className="my-8 border-t border-borda" />
                 <section>
-                  <SectionTitle icon={<MoneyIcon />}>Resumo de prazos e valores</SectionTitle>
-                  <div className="mt-6 rounded-md border border-[#CCCCCC] bg-[#FCFCFC] px-8 py-6">
+                  <SectionTitle icon={<CreditCardIcon className="h-5 w-5 fill-[#348953]" />}>
+                    Resumo de prazos e valores
+                  </SectionTitle>
+                  <div className="mt-6 rounded-md border border-borda bg-cinza px-8 py-6">
                     <p className="text-sm leading-relaxed text-gray-600">{edital.resumo_prazos}</p>
                   </div>
                 </section>
@@ -221,30 +185,44 @@ export default function EditalDetalhePage() {
 
             {edital.edital_link && (
               <>
-                <div className="my-8 border-t border-[#CCCCCC]" />
+                <div className="my-8 border-t border-borda" />
                 <section>
-                  <SectionTitle icon={<DocIcon />}>Documentos</SectionTitle>
-                  <div className="mt-5">
+                  <SectionTitle icon={<DocumentIcon className="h-5 w-5 fill-[#348953]" />}>
+                    Documentos
+                  </SectionTitle>
+
+                  <div className="mt-6 rounded-md border border-borda bg-cinza px-6 py-6">
                     <a
                       href={edital.edital_link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-sm font-semibold text-[#348953] underline underline-offset-2 hover:text-[#15685A]"
+                      className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
                     >
-                      Acessar edital
+                      <PaperClipIcon className="h-4 w-4 shrink-0 text-[#B1B1B1]" />
+                      <span className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">
+                          Edital
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          {edital.edital_link}
+                        </p>
+                      </span>
+                      <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
                     </a>
+                  </div>
+                  <div className="mt-5">
                   </div>
                 </section>
               </>
             )}
 
-            <div className="my-8 border-t border-[#CCCCCC]" />
+            <div className="my-8 border-t border-borda" />
             <section>
-              <SectionTitle icon={<FolderIcon className="h-5 w-5" />}>
+              <SectionTitle icon={<FolderIcon className="h-5 w-5 fill-[#348953]" />}>
                 Projetos cadastrados
               </SectionTitle>
 
-              <div className="mt-6 rounded-md border border-[#CCCCCC] bg-[#FCFCFC] px-6 py-6">
+              <div className="mt-6 rounded-md border border-borda bg-cinza px-6 py-6">
                 {carregandoProjetos ? (
                   <p className="text-sm text-gray-400">Carregando projetos...</p>
                 ) : projetosDoEdital.length === 0 ? (
@@ -254,7 +232,7 @@ export default function EditalDetalhePage() {
                     {projetosDoEdital.map((p) => (
                       <li
                         key={p.id}
-                        className="relative flex justify-between rounded-lg border border-[#E5E5E5] bg-white px-3 py-2 transition hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
+                        className="relative flex justify-between rounded-lg border border-borda bg-white px-3 py-2 transition hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
                       >
                         <Link to={`/projetos/${p.id}`} className="absolute inset-0 z-10" />
 
@@ -282,7 +260,7 @@ export default function EditalDetalhePage() {
               </div>
             </section>
 
-            <div className="mt-8 border-t border-[#CCCCCC]" />
+            <div className="mt-8 border-t border-borda" />
           </>
         )}
       </main>

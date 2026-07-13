@@ -271,7 +271,7 @@ const editaisFiltrados = useMemo(() => {
                 onChange={(e) => setFonte(e.target.value)}
                 disabled={buscando}
                 aria-label="Fonte dos editais"
-                className="rounded-md border border-[#D3D3D3] bg-white px-3 py-2 text-sm font-semibold text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30 disabled:opacity-50"
+                className="rounded-md border border-[#D3D3D3] bg-white px-3 py-1 text-sm font-semibold text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30 disabled:opacity-50"
               >
                 {FONTES.map((f) => (
                   <option key={f} value={f}>
@@ -283,7 +283,7 @@ const editaisFiltrados = useMemo(() => {
                 type="button"
                 onClick={buscarNovosEditais}
                 disabled={buscando}
-                className="inline-flex items-center gap-2 rounded-md border border-[#348953] bg-[#348953] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2a7044] disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-md border border-[#348953] bg-[#348953] px-4 py-1 text-sm font-semibold text-white transition hover:bg-[#2a7044] disabled:opacity-50"
               >
                 <SearchIcon />
                 {buscando ? "Buscando..." : "Buscar novos editais"}
@@ -295,7 +295,7 @@ const editaisFiltrados = useMemo(() => {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-[#CCCCCC] bg-[#FCFCFC] p-4">
+        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
           <FiltroBotao
             icon={<SortIcon />}
             ativo={!!ordemPrazo}

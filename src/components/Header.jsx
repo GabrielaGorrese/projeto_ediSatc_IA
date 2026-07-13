@@ -6,7 +6,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
   const navigate = useNavigate();
 
   return (
-    <div className="flex items-center gap-20 border-b mb-8 border-[#CCCCCC] pb-4">
+    <div className="flex items-center gap-20 border-b mb-9 border-borda pb-4">
       {modo === "pesquisa" ? (
         <div className="relative flex-1">
           <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -15,7 +15,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
             placeholder="Pesquisar..."
             value={valorBusca}
             onChange={(e) => aoBuscar?.(e.target.value)}
-            className="w-full rounded-md border border-[#D3D3D3] bg-white py-2 pl-9 pr-4 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+            className="w-full rounded-md border border-borda bg-white py-2 pl-9 pr-4 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
           />
         </div>
       ) : (

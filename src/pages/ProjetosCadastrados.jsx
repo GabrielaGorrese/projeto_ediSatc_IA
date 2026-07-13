@@ -188,7 +188,7 @@ export default function ProjetosCadastrados() {
           <h2 className="text-2xl font-bold text-[#2C382D]">Projetos cadastrados</h2>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-[#CCCCCC] bg-[#FCFCFC] p-4">
+        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
           <FiltroBotao
             icon={<SortIcon />}
             ativo={!!ordemPrazo}

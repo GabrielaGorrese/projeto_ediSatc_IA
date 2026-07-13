@@ -37,7 +37,7 @@ export default function EditalCardLista({ edital, novo = false, projetos = [] })
     <div>
     <div
       className={
-        "relative z-10 -mb-6 w-full flex flex-col rounded-2xl border bg-white p-5 transition hover:border-[#348953] shadow-sm hover:shadow-lg " +
+        "relative z-10 -mb-6 w-full flex flex-col rounded-2xl border border-bordaDark bg-white p-5 transition hover:border-[#348953] shadow-sm hover:shadow-lg " +
         (novo ? "border-[#348953] ring-2 ring-[#348953]/30" : "border-[#B1B1B1]")
       }
     >
@@ -77,7 +77,7 @@ export default function EditalCardLista({ edital, novo = false, projetos = [] })
       */}
     </div>
     <div className={
-        "flex flex-col border border-[#B1B1B1] rounded-xl bg-[#FAFAFA] p-5 pt-8 "
+        "flex flex-col border border-borda rounded-xl bg-cinza p-5 pt-8 "
       }>
 
         {projetos.length === 0 ? (
@@ -87,7 +87,7 @@ export default function EditalCardLista({ edital, novo = false, projetos = [] })
             {projetos.map((p) => (
               <li
                 key={p.id}
-                className="flex justify-between rounded-lg border border-[#E5E5E5] bg-[#FCFCFC] px-3 py-2 hover:border-[#348953] hover:shadow-sm hover:cursor-pointer transition"
+                className="flex justify-between rounded-lg border border-borda bg-[#FFFFFF] px-3 py-2 hover:border-[#348953] hover:shadow-sm hover:cursor-pointer transition"
               >
                 <Link to={`/projetos/${p.id}`} className="flex w-full items-center justify-between gap-2">
                   <span className="flex items-center w-86 gap-2 min-w-0">

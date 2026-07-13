@@ -150,7 +150,7 @@ export default function CadastrarProjeto() {
                 <p className="mt-1 text-sm text-gray-600 max-w-2xl">
                     {edital.titulo}
                 </p>
-                <div className="mt-8 border-t border-[#CCCCCC]" />
+                <div className="mt-8 border-t border-borda" />
                     <form onSubmit={handleSubmit} className="mt-8 space-y-5">
 
                         <div>
@@ -163,7 +163,7 @@ export default function CadastrarProjeto() {
                                 required
                                 value={nome}
                                 onChange={(e) => setNome(e.target.value)}
-                                className="mt-1 w-full rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                className="mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                             />
                         </div>
 
@@ -178,7 +178,7 @@ export default function CadastrarProjeto() {
                                     type="text"
                                     disabled
                                     value={nomeSolicitante}
-                                    className="mt-1 w-full rounded-md border border-[#BABABA] bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none"
+                                    className="mt-1 w-full rounded-md border border-borda bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none"
                                 />
                             </div>
 
@@ -192,7 +192,7 @@ export default function CadastrarProjeto() {
                                     required
                                     value={coordenador}
                                     onChange={(e) => setCoordenador(e.target.value)}
-                                    className="mt-1 w-full rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    className="mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                             </div>
 
@@ -208,7 +208,7 @@ export default function CadastrarProjeto() {
                                     required
                                     value={previsaoInicio}
                                     onChange={(e) => setPrevisaoInicio(e.target.value)}
-                                    className="mt-1 w-full min-w-[180px] rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    className="mt-1 w-full min-w-[180px] rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                             </div>
 
@@ -222,7 +222,7 @@ export default function CadastrarProjeto() {
                                     required
                                     value={previsaoTermino}
                                     onChange={(e) => setPrevisaoTermino(e.target.value)}
-                                    className="mt-1 w-full min-w-[180px] rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    className="mt-1 w-full min-w-[180px] rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                             </div>
 
@@ -253,7 +253,7 @@ export default function CadastrarProjeto() {
                                             }
                                             setValor(v);
                                         }}
-                                        className="w-full rounded-md border border-[#BABABA] bg-white py-2 pl-10 pr-3 text-sm text-gray-500 outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                        className="w-full rounded-md border border-borda bg-white py-2 pl-10 pr-3 text-sm text-gray-500 outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                     />
                                 </div>
                             </div>
@@ -266,7 +266,7 @@ export default function CadastrarProjeto() {
                             rows={5}
                             value={descricao}
                             onChange={(e) => setDescricao(e.target.value)}
-                            className="mt-1 w-full rounded-md border border-[#BABABA] bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                            className="mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                         />
                     </div>
 
@@ -276,15 +276,15 @@ export default function CadastrarProjeto() {
                             <label className="block text-sm font-semibold text-[#2C382D]">
                                 Equipe executora
                             </label>
-                            <div className="mt-1 flex h-[240px] w-full flex-col rounded-md border border-[#BABABA] bg-white px-3 py-2">
+                            <div className="mt-1 flex h-[240px] w-full flex-col rounded-md border border-borda bg-white px-3 py-2">
                                 <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-5 [scrollbar-gutter:stable]">
                                 {equipe.map((nome, i) => (
                                     <li
                                         key={i}
                                         className={
                                             i === 0
-                                            ? "mt-1 w-full rounded-md border border-[#BABABA] bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none flex items-center justify-between"
-                                            : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-[#BABABA]"
+                                            ? "mt-1 w-full rounded-md border border-borda bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none flex items-center justify-between"
+                                            : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-borda"
                                         }
                                         >
                                         <span className="flex items-center gap-2">
@@ -305,7 +305,7 @@ export default function CadastrarProjeto() {
                                 ))}
                                 </ul>
 
-                                <div className="mt-2 flex items-center gap-2 border-t border-[#EEEEEE] pt-2">
+                                <div className="mt-2 flex items-center gap-2 border-t border-borda pt-2">
                                 <input
                                     type="text"
                                     value={novoMembro}
@@ -317,7 +317,7 @@ export default function CadastrarProjeto() {
                                     }
                                     }}
                                     placeholder="Nome do integrante"
-                                    className="flex-1 rounded-md border border-[#BABABA] px-2 py-1 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    className="flex-1 rounded-md border border-borda px-2 py-1 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
                                 />
                                 <button
                                     type="button"
@@ -337,12 +337,12 @@ export default function CadastrarProjeto() {
                             <label className="block text-sm font-semibold text-[#2C382D]">
                                 Arquivos
                             </label>
-                            <div className="mt-1 flex min-h-[240px] h-xl w-full flex-col rounded-md border border-[#BABABA] bg-white px-3 py-2">
+                            <div className="mt-1 flex min-h-[240px] h-xl w-full flex-col rounded-md border border-borda bg-white px-3 py-2">
                                 <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-5 [scrollbar-gutter:stable]">
                                 {arquivos.map((arquivo, i) => (
                                     <li
                                     key={i}
-                                    className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-[#BABABA]"
+                                    className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-borda"
                                     >
                                     <span className="flex min-w-0 items-center gap-2">
                                         <PaperClipIcon className="h-4 w-4 shrink-0" />
@@ -363,7 +363,7 @@ export default function CadastrarProjeto() {
                                 ))}
                                 </ul>
 
-                                <div className="mt-2 flex items-center justify-between border-t border-[#EEEEEE] pt-2">
+                                <div className="mt-2 flex items-center justify-between border-t border-borda pt-2">
                                 <span className="text-xs text-gray-400">
                                     {arquivos.length} arquivo{arquivos.length !== 1 ? "s" : ""} selecionado{arquivos.length !== 1 ? "s" : ""}
                                 </span>
@@ -392,7 +392,7 @@ export default function CadastrarProjeto() {
                     <p className="text-sm text-red-600">{erroEnvio}</p>
                 )}
 
-                <div className="mt-8 border-t border-[#CCCCCC]" />
+                <div className="mt-8 border-t border-borda" />
 
                 <button
                     type="submit"
