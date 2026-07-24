@@ -55,12 +55,17 @@ export default function EditalCard({ edital, novo = false }) {
             </span>
           )}
         </span>
-        <span className="rounded bg-[#E4D317]/20 px-2.5 py-1 text-sm font-semibold text-[#A8802B]">
+        <span className={"rounded px-2.5 py-1 text-sm font-semibold " +
+          (status === "A vencer" ? "text-yellow-800 bg-[#FFA500]/20" : status === "Vencido" ? "text-red-700 bg-red-400/20" : "text-gray-800 bg-gray-400/20")
+        }>
           {formatarData(edital.prazo_final)}
         </span>
       </div>
 
-      <div className="mt-3 h-0.5 rounded bg-[#FFA500]" />
+      <div className={"mt-3 h-0.5 rounded " +
+        (status === "A vencer" ? "bg-[#FFA500]" : status === "Vencido" ? "bg-red-400" : "bg-gray-400")
+      }
+       />
 
       <h3 className="mt-4 font-bold leading-snug text-[#2C382D]">{edital.titulo}</h3>
       <p className="mt-3 text-xs leading-relaxed text-gray-500 line-clamp-3">

@@ -23,7 +23,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"]
 )
 
 
@@ -79,8 +79,8 @@ def registrar_usuario(credenciais: CredenciaisUsuario):
             raise HTTPException(status_code=400, detail="Email já registrado.")
         senha_hash = gerar_hash(credenciais.senha)
         novo_id = repositorio.criar_usuario(
-            conn, credenciais.email, senha_hash, credenciais.tag)
-        return {"id": novo_id, "email": credenciais.email, "tag": credenciais.tag}
+            conn, credenciais.email, senha_hash, credenciais.tag, cargo="COLABORADOR")
+        return {"id": novo_id, "email": credenciais.email, "tag": credenciais.tag, "cargo": "COLABORADOR"}
     finally:
         conn.close()
 
@@ -91,12 +91,15 @@ def login_usuario(credenciais: CredenciaisUsuario):
     try:
         usuario = repositorio.buscar_usuario(conn, credenciais.email)
         if not usuario or not verificar_senha(credenciais.senha, usuario["senha_hash"]):
-            raise HTTPException(
-                status_code=401, detail="Credenciais inválidas.")
-        return {"id": usuario["id"], "email": usuario["email"], "tag": usuario["tag"]}
+            raise HTTPException(status_code=401, detail="Credenciais inválidas.")
+        return {
+            "id": usuario["id"],
+            "email": usuario["email"],
+            "tag": usuario["tag"],
+            "cargo": usuario["cargo"],
+        }
     finally:
         conn.close()
-
 
 # ---------------------------------------------------------------------------
 # Projetos

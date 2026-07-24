@@ -113,7 +113,7 @@ def buscar_edital(conn, edital_id):
         return cur.fetchone()
 
 
-def criar_usuario(conn, email, senha_hash, tags):
+def criar_usuario(conn, email, senha_hash, tags, cargo="COLABORADOR"):
     tags_validas = {
         "Inovação", "Empreendedorismo", "Biotecnologia", "Sustentabilidade",
         "Industrial", "Marketing", "Computação", "Mecânica", "Elétrica",
@@ -123,8 +123,8 @@ def criar_usuario(conn, email, senha_hash, tags):
         raise ValueError(f"Tags inválidas: {invalidas}")
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO usuarios (email, senha_hash, tag) VALUES (%s, %s, %s) RETURNING id",
-            (email, senha_hash, tags),
+            "INSERT INTO usuarios (email, senha_hash, tag, cargo) VALUES (%s, %s, %s, %s) RETURNING id",
+            (email, senha_hash, tags, cargo),
         )
         novo_id = cur.fetchone()[0]
     conn.commit()

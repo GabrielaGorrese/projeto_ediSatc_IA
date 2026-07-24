@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
@@ -23,6 +23,12 @@ export default function ProjetoDetalhePage() {
   const [tituloEdital, setTituloEdital] = useState("");
   const [membros, setMembros] = useState([]);
   const [arquivos, setArquivos] = useState([]);
+
+  const usuario = useMemo(
+    () => JSON.parse(localStorage.getItem("usuario") || "{}"),
+    []
+  );
+  const isGerente = usuario?.cargo === "GERENTE";
 
   useEffect(() => {
     async function carregar() {
@@ -71,6 +77,23 @@ export default function ProjetoDetalhePage() {
           <>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-2xl font-bold text-[#2C382D] max-w-4xl">{projeto.nome}</h2>
+
+              {isGerente && (
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    className="rounded-md bg-[#348953] px-6 py-1 text-sm font-semibold text-white transition hover:bg-[#2c7345]"
+                  >
+                    ACEITAR
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md border border-red-600 bg-white px-6 py-1 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                  >
+                    REJEITAR
+                  </button>
+                </div>
+              )}
             </div>
 
             {tituloEdital && (
@@ -79,7 +102,7 @@ export default function ProjetoDetalhePage() {
                 </div>
               )}
 
-            <div className="mt-6 flex flex-col gap-6 rounded-xl border border-borda bg-cinza p-6">
+            <div className="mt-12 flex flex-col gap-6">
 
               {projeto.descricao && (
                 <div>
@@ -161,7 +184,7 @@ export default function ProjetoDetalhePage() {
                   ) : (
                     <ul className="mt-2 space-y-2">
                       {arquivos.map((a) => {
-                        const url = `http://localhost:8000/projetos/${id}/arquivos/${a.id}/download`;
+                        const url = `https://fluffy-space-journey-v9vp6q56qqq2p5jv-5173.app.github.dev/projetos/${id}/arquivos/${a.id}/download`;
 
                         return (
                           <li key={a.id}>
