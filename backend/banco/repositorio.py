@@ -105,6 +105,20 @@ def listar_editais(conn, tags=None):
             cur.execute("SELECT * FROM editais ORDER BY id DESC")
         return cur.fetchall()
 
+def atualizar_edital(conn, edital_id, campos: dict):
+    if not campos:
+        return edital_id
+    colunas = ", ".join(f"{chave} = %s" for chave in campos)
+    valores = list(campos.values()) + [edital_id]
+    with conn.cursor() as cursor:
+        cursor.execute(
+            f"UPDATE editais SET {colunas} WHERE id = %s RETURNING id",
+            valores,
+        )
+        resultado = cursor.fetchone()
+        conn.commit()
+        return resultado[0] if resultado else None
+
 
 def buscar_edital(conn, edital_id):
 

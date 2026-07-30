@@ -189,9 +189,19 @@ export default function EditaisAbertos() {
     setFiltroStatus(null);
     setPagina(1);
   }
+  
+  function isEditalArquivado(edital) {
+    return edital.isarquivado || statusEdital(edital.prazo_final) === "Vencido";
+  }
+
+  function handleEditalArquivado(id) {
+    setEditais((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, isarquivado: true } : e))
+    );
+  }
 
 const editaisFiltrados = useMemo(() => {
-  let lista = [...editais];
+  let lista = editais.filter((e) => !isEditalArquivado(e));
 
   if (busca.trim()) {
     const termo = busca.trim().toLowerCase();
@@ -341,7 +351,12 @@ const editaisFiltrados = useMemo(() => {
           <>
             <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {paginaAtual.map((e) => (
-                <EditalCard key={e.id} edital={e} novo={e.id === idMaisRecente} />
+                <EditalCard
+                  key={e.id}
+                  edital={e}
+                  novo={e.id === idMaisRecente}
+                  onArquivado={handleEditalArquivado}
+                />
               ))}
             </div>
 

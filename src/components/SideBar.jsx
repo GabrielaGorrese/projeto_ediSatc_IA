@@ -1,4 +1,4 @@
-import { DocumentTextIcon, LightBulbIcon, PaperClipIcon, UserIcon } from "@heroicons/react/24/solid";
+import { DocumentTextIcon, LightBulbIcon, PaperClipIcon, UserIcon, FolderIcon } from "@heroicons/react/24/solid";
 import { Link, useParams } from "react-router-dom";
 
 export default function SideBar() {
@@ -27,8 +27,25 @@ export default function SideBar() {
             <p className="ml-2 mt-3 cursor-pointer text-sm text-white/80 hover:text-white/60">Editais abertos</p>
           </Link>
 
+          <Link to="/editais-arquivados">
+            <p className="ml-2 mt-1 cursor-pointer text-sm text-white/80 hover:text-white/60">Editais arquivados</p>
+          </Link>
+        </div>
+
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-white">
+            <FolderIcon className="h-4 w-4 text-white" />
+            Projetos
+          </h2>
+
+          <hr className="my-2 border-white/20" />
+
           <Link to="/projetos-cadastrados">
-            <p className="ml-2 mt-1 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos cadastrados</p>
+            <p className="ml-2 mt-3 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos pendentes</p>
+          </Link>
+
+          <Link to="/projetos-cadastrados">
+            <p className="ml-2 mt-1 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos analisados</p>
           </Link>
         </div>
 

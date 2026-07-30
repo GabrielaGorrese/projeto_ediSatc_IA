@@ -26,6 +26,9 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
+class EditalAtualizar(BaseModel):
+    isarquivado: Optional[bool] = None
+
 
 @app.get("/teste")
 def teste():
@@ -54,6 +57,19 @@ def detalhar_edital(edital_id: int):
         return edital
     finally:
         conn.close()
+
+@app.patch("/editais/{edital_id}")
+def atualizar_edital(edital_id: int, edital: EditalAtualizar):
+    conn = conectar()
+    try:
+        if repositorio.buscar_edital(conn, edital_id) is None:
+            raise HTTPException(status_code=404, detail="Edital não encontrado")
+        atualizado_id = repositorio.atualizar_edital(
+            conn, edital_id, edital.model_dump(exclude_unset=True))
+        return repositorio.buscar_edital(conn, atualizado_id)
+    finally:
+        conn.close()
+
 
 
 @app.post("/pipeline/executar")
