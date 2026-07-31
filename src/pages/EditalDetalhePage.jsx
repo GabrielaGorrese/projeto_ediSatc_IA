@@ -59,7 +59,7 @@ export default function EditalDetalhePage() {
   }, [id]);
 
   // Busca todos os projetos e filtra os que pertencem a este edital
-  // (mesma lógica de ProjetosCadastrados.jsx, só que já filtrada por um único edital_id)
+  // (mesma lógica de ProjetosPendentes.jsx, só que já filtrada por um único edital_id)
   useEffect(() => {
     setCarregandoProjetos(true);
     apiFetch("/projetos")

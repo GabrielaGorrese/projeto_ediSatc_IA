@@ -210,7 +210,7 @@ def buscar_projeto(conn, projeto_id):
 
 def atualizar_projeto(conn, projeto_id, dados):
     campos_permitidos = {
-        "nome", "descricao", "solicitante", "coordenador", "valor", "previsao_inicio", "previsao_termino",
+        "nome", "descricao", "solicitante", "coordenador", "valor", "previsao_inicio", "previsao_termino", "status"
     }
     atualizacoes = {k: v for k, v in dados.items() if k in campos_permitidos and v is not None}
     if not atualizacoes:

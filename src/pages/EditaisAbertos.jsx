@@ -346,7 +346,10 @@ const editaisFiltrados = useMemo(() => {
         {carregando ? (
           <p className="mt-10 text-center text-gray-500">Carregando editais...</p>
         ) : editaisFiltrados.length === 0 ? (
-          <p className="mt-10 text-center text-gray-500">Nenhum edital encontrado.</p>
+          <>
+            <ExclamationCircleIcon className="mx-auto mt-12 h-12 w-12 text-gray-300" />
+            <p className="mt-2 text-center text-gray-400">Nenhum edital aberto encontrado.</p>
+          </>
         ) : (
           <>
             <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">

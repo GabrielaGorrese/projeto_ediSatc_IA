@@ -141,6 +141,7 @@ class ProjetoAtualizar(BaseModel):
     valor: Optional[Decimal] = None
     previsao_inicio: Optional[date] = None
     previsao_termino: Optional[date] = None
+    status: Optional[str] = None
 
 
 class MembroCriar(BaseModel):
@@ -183,11 +184,11 @@ def detalhar_projeto(projeto_id: int):
 def atualizar_projeto(projeto_id: int, projeto: ProjetoAtualizar):
     conn = conectar()
     try:
-        atualizado_id = repositorio.atualizar_projeto(
+        atualizado = repositorio.atualizar_projeto(
             conn, projeto_id, projeto.model_dump(exclude_unset=True))
-        if atualizado_id is None:
+        if atualizado is None:
             raise HTTPException(status_code=404, detail="Projeto não encontrado")
-        return repositorio.buscar_projeto(conn, atualizado_id)
+        return atualizado
     finally:
         conn.close()
 

@@ -40,12 +40,16 @@ export default function SideBar() {
 
           <hr className="my-2 border-white/20" />
 
-          <Link to="/projetos-cadastrados">
+          <Link to="/projetos-pendentes">
             <p className="ml-2 mt-3 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos pendentes</p>
           </Link>
 
-          <Link to="/projetos-cadastrados">
-            <p className="ml-2 mt-1 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos analisados</p>
+          <Link to="/projetos-aprovados">
+            <p className="ml-2 mt-1 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos aprovados</p>
+          </Link>
+
+          <Link to="/projetos-arquivados">
+            <p className="ml-2 mt-1 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos arquivados</p>
           </Link>
         </div>
 

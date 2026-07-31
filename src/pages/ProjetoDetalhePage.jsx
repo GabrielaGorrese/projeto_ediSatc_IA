@@ -78,22 +78,35 @@ export default function ProjetoDetalhePage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-2xl font-bold text-[#2C382D] max-w-4xl">{projeto.nome}</h2>
 
-              {isGerente && (
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    className="rounded-md bg-[#348953] px-6 py-1 text-sm font-semibold text-white transition hover:bg-[#2c7345]"
-                  >
-                    ACEITAR
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-md border border-red-600 bg-white px-6 py-1 text-sm font-semibold text-red-600 transition hover:bg-red-50"
-                  >
-                    REJEITAR
-                  </button>
-                </div>
-              )}
+              <div className="flex gap-3">
+                  {isGerente && projeto.status === "pendente" && (
+                    <>
+                    <button
+                      type="button"
+                      className="rounded-md bg-[#348953] px-6 py-1 text-sm font-semibold text-white transition hover:bg-[#2c7345]"
+                    >
+                      ACEITAR
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-md border border-red-600 bg-white px-6 py-1 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                    >
+                      ARQUIVAR
+                    </button>
+                    </>
+                  )}
+
+                  {isGerente && projeto.status === "aprovado" && (
+                    <>
+                    <button
+                      type="button"
+                      className="rounded-md border border-red-600 bg-white px-6 py-1 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                    >
+                      ARQUIVAR
+                    </button>
+                    </>
+                )}
+              </div>
             </div>
 
             {tituloEdital && (

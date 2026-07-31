@@ -57,7 +57,7 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
   );
 }
 
-export default function ProjetosCadastrados() {
+export default function ProjetosAprovados() {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -102,12 +102,26 @@ export default function ProjetosCadastrados() {
     carregarDados();
   }, []);
 
+  function handleAprovarProjeto(id) {
+    setProjetos((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: "aprovado" } : p))
+    );
+  }
+
+  function handleArquivarProjeto(id) {
+    setProjetos((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: "arquivado" } : p))
+    );
+  }
+
   const projetosPorEdital = useMemo(() => {
     const mapa = {};
-    projetos.forEach((p) => {
-      if (!mapa[p.edital_id]) mapa[p.edital_id] = [];
-      mapa[p.edital_id].push(p);
-    });
+    projetos
+      .filter((p) => p.status === "aprovado")
+      .forEach((p) => {
+        if (!mapa[p.edital_id]) mapa[p.edital_id] = [];
+        mapa[p.edital_id].push(p);
+      });
     return mapa;
   }, [projetos]);
 
@@ -185,7 +199,7 @@ export default function ProjetosCadastrados() {
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-2xl font-bold text-[#2C382D]">Projetos cadastrados</h2>
+          <h2 className="text-2xl font-bold text-[#2C382D]">Projetos aprovados</h2>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
@@ -229,7 +243,10 @@ export default function ProjetosCadastrados() {
         {carregando ? (
           <p className="mt-10 text-center text-gray-500">Carregando projetos...</p>
         ) : editaisFiltrados.length === 0 ? (
-          <p className="mt-10 text-center text-gray-500">Nenhum projeto cadastrado encontrado.</p>
+          <>
+            <ExclamationCircleIcon className="mx-auto mt-12 h-12 w-12 text-gray-300" />
+            <p className="mt-2 text-center text-gray-400">Nenhum projeto aprovado encontrado.</p>
+          </>
         ) : (
           <>
             <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-2">
@@ -238,6 +255,8 @@ export default function ProjetosCadastrados() {
                   key={e.id}
                   edital={e}
                   projetos={projetosPorEdital[e.id] || []}
+                  onAprovarProjeto={handleAprovarProjeto}
+                  onArquivarProjeto={handleArquivarProjeto}
                 />
               ))}
             </div>

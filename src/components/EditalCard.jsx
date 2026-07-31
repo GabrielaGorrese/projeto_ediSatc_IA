@@ -135,7 +135,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
             className={
               "rounded px-2.5 py-1 text-sm font-semibold " +
               (isarquivado
-                ? "text-gray-800 bg-gray-400/20"
+                ? "text-gray-600 bg-gray-400/20"
                 : status === "A vencer"
                 ? "text-yellow-800 bg-[#FFA500]/20"
                 : status === "Vencido"

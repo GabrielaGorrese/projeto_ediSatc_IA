@@ -121,7 +121,7 @@ export default function CadastrarProjeto() {
             });
         }
 
-        navigate("/projetos-cadastrados", { state: { projetoCriado: true } });
+        navigate("/projetos-pendentes", { state: { projetoCriado: true } });
         } catch (err) {
         setErroEnvio(err.message || "Erro ao cadastrar projeto");
         } finally {

@@ -5,9 +5,11 @@ import AreasInteressePage from "./pages/AreasInteressePage.jsx";
 import EditaisAbertos from "./pages/EditaisAbertos.jsx";
 import EditalDetalhePage from "./pages/EditalDetalhePage.jsx";
 import CadastrarProjeto from "./pages/CadastrarProjeto.jsx";
-import ProjetosCadastrados from "./pages/ProjetosCadastrados.jsx";
+import ProjetosPendentes from "./pages/ProjetosPendentes.jsx";
 import ProjetoDetalhePage from "./pages/ProjetoDetalhePage.jsx";
 import EditaisArquivados from "./pages/EditaisArquivados.jsx";
+import ProjetosAprovados from "./pages/ProjetosAprovados.jsx";
+import ProjetosArquivados from "./pages/ProjetosArquivados.jsx";
 
 export default function App() {
   return (
@@ -20,7 +22,9 @@ export default function App() {
         <Route path="/editais-arquivados" element={<EditaisArquivados />} />
         <Route path="/editais/:id" element={<EditalDetalhePage />} />
         <Route path="/editais/:id/cadastrar-projeto" element={<CadastrarProjeto />} />
-        <Route path="/projetos-cadastrados" element={<ProjetosCadastrados />} />
+        <Route path="/projetos-pendentes" element={<ProjetosPendentes />} />
+        <Route path="/projetos-aprovados" element={<ProjetosAprovados />} />
+        <Route path="/projetos-arquivados" element={<ProjetosArquivados />} />
         <Route path="/projetos/:id" element={<ProjetoDetalhePage />} />
       </Routes>
     </BrowserRouter>
