@@ -5,6 +5,7 @@ import EditalCardLista, { parseData, statusEdital } from "../components/EditalCa
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
+import { CheckCircleIcon, XCircleIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
 
 const POR_PAGINA = 9;
 

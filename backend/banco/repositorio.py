@@ -127,7 +127,7 @@ def buscar_edital(conn, edital_id):
         return cur.fetchone()
 
 
-def criar_usuario(conn, email, senha_hash, tags, cargo="COLABORADOR"):
+def criar_usuario(conn, email, senha_hash, tags, cargo="COLABORADOR", nome=None):
     tags_validas = {
         "Inovação", "Empreendedorismo", "Biotecnologia", "Sustentabilidade",
         "Industrial", "Marketing", "Computação", "Mecânica", "Elétrica",
@@ -137,18 +137,41 @@ def criar_usuario(conn, email, senha_hash, tags, cargo="COLABORADOR"):
         raise ValueError(f"Tags inválidas: {invalidas}")
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO usuarios (email, senha_hash, tag, cargo) VALUES (%s, %s, %s, %s) RETURNING id",
-            (email, senha_hash, tags, cargo),
+            "INSERT INTO usuarios (email, senha_hash, tag, cargo, nome) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+            (email, senha_hash, tags, cargo, nome),
         )
         novo_id = cur.fetchone()[0]
     conn.commit()
     return novo_id
+
+def atualizar_foto_perfil(conn, usuario_id, caminho_arquivo):
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE usuarios SET foto_perfil = %s WHERE id = %s RETURNING id",
+            (caminho_arquivo, usuario_id),
+        )
+        linha = cur.fetchone()
+    conn.commit()
+    return linha[0] if linha else None
 
 
 def buscar_usuario(conn, email):
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute("SELECT * FROM usuarios WHERE email = %s", (email,))
         return cur.fetchone()
+
+def buscar_usuario_por_id(conn, usuario_id):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT * FROM usuarios WHERE id = %s", (usuario_id,))
+        return cur.fetchone()
+
+def buscar_usuarios_por_nome(conn, termo):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT id, nome, email FROM usuarios WHERE nome ILIKE %s ORDER BY nome LIMIT 10",
+            (f"%{termo}%",),
+        )
+        return cur.fetchall()
 
 
 # ---------------------------------------------------------------------------
@@ -158,10 +181,10 @@ def buscar_usuario(conn, email):
 def criar_projeto(conn, projeto):
     sql = """
         INSERT INTO projetos(
-            nome, descricao, solicitante, coordenador, valor, previsao_inicio, previsao_termino,
+            nome, descricao, solicitante_id, coordenador, valor, previsao_inicio, previsao_termino,
             edital_id, usuario_id
         ) VALUES(
-            %(nome)s, %(descricao)s, %(solicitante)s, %(coordenador)s, %(valor)s, %(previsao_inicio)s,
+            %(nome)s, %(descricao)s, %(solicitante_id)s, %(coordenador)s, %(valor)s, %(previsao_inicio)s,
             %(previsao_termino)s, %(edital_id)s, %(usuario_id)s
         )
         RETURNING id;
@@ -169,7 +192,7 @@ def criar_projeto(conn, projeto):
     params = {
         "nome": projeto["nome"],
         "descricao": projeto.get("descricao"),
-        "solicitante": projeto["solicitante"],
+        "solicitante_id": projeto["solicitante_id"],
         "coordenador": projeto["coordenador"],
         "valor": projeto.get("valor"),
         "previsao_inicio": projeto.get("previsao_inicio"),
@@ -185,18 +208,22 @@ def criar_projeto(conn, projeto):
 
 
 def listar_projetos(conn, usuario_id=None, edital_id=None):
-    sql = "SELECT * FROM projetos"
+    sql = """
+        SELECT p.*, u.nome AS solicitante_nome
+        FROM projetos p
+        LEFT JOIN usuarios u ON u.id = p.solicitante_id
+    """
     condicoes = []
     params = []
     if usuario_id is not None:
-        condicoes.append("usuario_id = %s")
+        condicoes.append("p.usuario_id = %s")
         params.append(usuario_id)
     if edital_id is not None:
-        condicoes.append("edital_id = %s")
+        condicoes.append("p.edital_id = %s")
         params.append(edital_id)
     if condicoes:
         sql += " WHERE " + " AND ".join(condicoes)
-    sql += " ORDER BY id DESC"
+    sql += " ORDER BY p.id DESC"
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(sql, params)
         return cur.fetchall()
@@ -204,7 +231,15 @@ def listar_projetos(conn, usuario_id=None, edital_id=None):
 
 def buscar_projeto(conn, projeto_id):
     with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("SELECT * FROM projetos WHERE id = %s", (projeto_id,))
+        cur.execute(
+            """
+            SELECT p.*, u.nome AS solicitante_nome
+            FROM projetos p
+            LEFT JOIN usuarios u ON u.id = p.solicitante_id
+            WHERE p.id = %s
+            """,
+            (projeto_id,),
+        )
         return cur.fetchone()
 
 
@@ -239,15 +274,30 @@ def deletar_projeto(conn, projeto_id):
 # Membros do projeto (sub-recurso de projetos)
 # ---------------------------------------------------------------------------
 
-def adicionar_membro(conn, projeto_id, nome):
-    with conn.cursor() as cur:
+def adicionar_membro(conn, projeto_id, usuario_id):
+    with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "INSERT INTO projeto_membros (projeto_id, nome) VALUES (%s, %s) RETURNING id",
-            (projeto_id, nome),
+            """
+            INSERT INTO projeto_membros (projeto_id, usuario_id, nome)
+            SELECT %s, id, nome FROM usuarios WHERE id = %s
+            RETURNING id, projeto_id, usuario_id, nome
+            """,
+            (projeto_id, usuario_id),
         )
-        novo_id = cur.fetchone()[0]
+        novo = cur.fetchone()
+
+        if novo:
+            cur.execute("SELECT nome, usuario_id AS criador_id FROM projetos WHERE id = %s", (projeto_id,))
+            projeto = cur.fetchone()
+
+            # não notifica o criador do projeto quando ele é adicionado como membro padrão
+            if projeto and usuario_id != projeto["criador_id"]:
+                cur.execute(
+                    "INSERT INTO notificacoes (usuario_id, projeto_id, mensagem) VALUES (%s, %s, %s)",
+                    (usuario_id, projeto_id, f"Você foi adicionado à equipe do projeto \"{projeto['nome']}\""),
+                )
     conn.commit()
-    return novo_id
+    return novo
 
 
 def listar_membros(conn, projeto_id):
@@ -309,6 +359,40 @@ def remover_arquivo(conn, projeto_id, arquivo_id):
         cur.execute(
             "DELETE FROM projeto_arquivos WHERE id = %s AND projeto_id = %s RETURNING id",
             (arquivo_id, projeto_id),
+        )
+        linha = cur.fetchone()
+    conn.commit()
+    return linha[0] if linha else None
+
+# ---------------------------------------------------------------------------
+# Notificações
+# ---------------------------------------------------------------------------
+
+def criar_notificacao(conn, usuario_id, mensagem, projeto_id=None):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO notificacoes (usuario_id, projeto_id, mensagem) VALUES (%s, %s, %s) RETURNING id",
+            (usuario_id, projeto_id, mensagem),
+        )
+        novo_id = cur.fetchone()[0]
+    conn.commit()
+    return novo_id
+
+
+def listar_notificacoes(conn, usuario_id):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT * FROM notificacoes WHERE usuario_id = %s ORDER BY criado_em DESC LIMIT 30",
+            (usuario_id,),
+        )
+        return cur.fetchall()
+
+
+def marcar_notificacao_lida(conn, notificacao_id, usuario_id):
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE notificacoes SET lida = TRUE WHERE id = %s AND usuario_id = %s RETURNING id",
+            (notificacao_id, usuario_id),
         )
         linha = cur.fetchone()
     conn.commit()

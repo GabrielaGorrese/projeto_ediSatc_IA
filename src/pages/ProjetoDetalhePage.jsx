@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, API_URL } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import { UserCircleIcon, FolderIcon, UserIcon, PaperClipIcon } from "@heroicons/react/24/solid";
@@ -172,21 +172,32 @@ export default function ProjetoDetalhePage() {
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-[#2C382D]">Equipe executora</p>
                   {membros.length === 0 ? (
-                    <p className="mt-2 text-xs text-gray-400">Nenhum integrante cadastrado.</p>
+                      <p className="mt-2 text-xs text-gray-400">Nenhum integrante cadastrado.</p>
                   ) : (
-                    <ul className="mt-2 space-y-2">
-                      {membros.map((m) => (
-                        <li
-                          key={m.id}
-                          className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D]"
-                        >
-                          <UserIcon className="h-4 w-4 text-[#B1B1B1]" />
-                          {m.nome}
-                        </li>
-                      ))}
-                    </ul>
+                      <ul className="mt-2 space-y-2">
+                          {membros.map((m) => (
+                              <li
+                                  key={m.id}
+                                  className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D]"
+                              >
+                                  <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                                      <img
+                                          src={`${API_URL}/usuarios/${m.usuario_id}/foto`}
+                                          alt={m.nome}
+                                          className="h-full w-full object-cover"
+                                          onError={(e) => {
+                                              e.currentTarget.style.display = "none";
+                                              e.currentTarget.nextSibling.style.display = "flex";
+                                          }}
+                                      />
+                                      <UserIcon className="hidden h-3.5 w-3.5 text-[#B1B1B1]" />
+                                  </span>
+                                  {m.nome}
+                              </li>
+                          ))}
+                      </ul>
                   )}
-                </div>
+              </div>
 
                 <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
 
@@ -223,11 +234,21 @@ export default function ProjetoDetalhePage() {
               </div>
 
               <div className="flex items-center gap-2 border-t pt-6 border-borda pt-4">
-                <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />
-                <span className="text-sm text-gray-700">
-                  Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante}</span>
+                <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                    <img
+                        src={`${API_URL}/usuarios/${projeto.solicitante_id}/foto`}
+                        alt={projeto.solicitante_nome}
+                        className="h-full w-full object-cover"
+                        onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            e.currentTarget.nextSibling.style.display = "flex";
+                        }}
+                    />
                 </span>
-              </div>
+                <span className="text-sm text-gray-700">
+                    Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante_nome || "—"}</span>
+                </span>
+            </div>
             </div>
           </>
         )}

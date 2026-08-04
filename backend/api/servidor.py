@@ -15,6 +15,7 @@ from auth import gerar_hash, verificar_senha
 from datetime import date
 
 PASTA_UPLOADS = Path(__file__).parent / "uploads" / "projetos"
+PASTA_UPLOADS_PERFIL = Path(__file__).parent / "uploads" / "perfil"
 
 app = FastAPI(title="API Editais PD&I")
 
@@ -85,6 +86,8 @@ class CredenciaisUsuario(BaseModel):
     email: str
     senha: str
     tag: List[str] = []
+    nome: Optional[str] = None
+
 
 
 @app.post("/registrar")
@@ -95,8 +98,13 @@ def registrar_usuario(credenciais: CredenciaisUsuario):
             raise HTTPException(status_code=400, detail="Email já registrado.")
         senha_hash = gerar_hash(credenciais.senha)
         novo_id = repositorio.criar_usuario(
-            conn, credenciais.email, senha_hash, credenciais.tag, cargo="COLABORADOR")
-        return {"id": novo_id, "email": credenciais.email, "tag": credenciais.tag, "cargo": "COLABORADOR"}
+            conn, credenciais.email, senha_hash, credenciais.tag,
+            cargo="COLABORADOR", nome=credenciais.nome,
+        )
+        return {
+            "id": novo_id, "email": credenciais.email, "nome": credenciais.nome,
+            "tag": credenciais.tag, "cargo": "COLABORADOR",
+        }
     finally:
         conn.close()
 
@@ -111,9 +119,55 @@ def login_usuario(credenciais: CredenciaisUsuario):
         return {
             "id": usuario["id"],
             "email": usuario["email"],
+            "nome": usuario["nome"],
             "tag": usuario["tag"],
             "cargo": usuario["cargo"],
         }
+    finally:
+        conn.close()
+        
+
+@app.get("/usuarios/buscar")
+def buscar_usuarios(q: str = Query(..., min_length=2)):
+    conn = conectar()
+    try:
+        return repositorio.buscar_usuarios_por_nome(conn, q)
+    finally:
+        conn.close()
+
+TIPOS_PERMITIDOS = {"image/jpeg", "image/png", "image/webp"}
+TAMANHO_MAXIMO = 5 * 1024 * 1024
+
+@app.post("/usuarios/{usuario_id}/foto")
+async def enviar_foto_perfil(usuario_id: int, foto: UploadFile = File(...)):
+    conn = conectar()
+    try:
+        if repositorio.buscar_usuario_por_id(conn, usuario_id) is None:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+
+        PASTA_UPLOADS_PERFIL.mkdir(parents=True, exist_ok=True)
+
+        extensao = Path(foto.filename).suffix
+        nome_no_disco = f"{usuario_id}_{uuid.uuid4().hex}{extensao}"
+        caminho = PASTA_UPLOADS_PERFIL / nome_no_disco
+
+        conteudo = await foto.read()
+        caminho.write_bytes(conteudo)
+
+        repositorio.atualizar_foto_perfil(conn, usuario_id, str(caminho))
+        return {"usuario_id": usuario_id, "foto_perfil": nome_no_disco}
+    finally:
+        conn.close()
+
+
+@app.get("/usuarios/{usuario_id}/foto")
+def baixar_foto_perfil(usuario_id: int):
+    conn = conectar()
+    try:
+        usuario = repositorio.buscar_usuario_por_id(conn, usuario_id)
+        if usuario is None or not usuario.get("foto_perfil"):
+            raise HTTPException(status_code=404, detail="Foto não encontrada")
+        return FileResponse(usuario["foto_perfil"])
     finally:
         conn.close()
 
@@ -124,7 +178,7 @@ def login_usuario(credenciais: CredenciaisUsuario):
 class ProjetoCriar(BaseModel):
     nome: str
     descricao: Optional[str] = None
-    solicitante: str
+    solicitante_id: int
     coordenador: str
     valor: Optional[Decimal] = None
     previsao_inicio: Optional[date] = None
@@ -145,7 +199,7 @@ class ProjetoAtualizar(BaseModel):
 
 
 class MembroCriar(BaseModel):
-    nome: str
+    usuario_id: int
 
 
 @app.post("/projetos")
@@ -213,8 +267,10 @@ def adicionar_membro(projeto_id: int, membro: MembroCriar):
     try:
         if repositorio.buscar_projeto(conn, projeto_id) is None:
             raise HTTPException(status_code=404, detail="Projeto não encontrado")
-        novo_id = repositorio.adicionar_membro(conn, projeto_id, membro.nome)
-        return {"id": novo_id, "projeto_id": projeto_id, "nome": membro.nome}
+        novo = repositorio.adicionar_membro(conn, projeto_id, membro.usuario_id)
+        if novo is None:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+        return novo
     finally:
         conn.close()
 
@@ -334,3 +390,26 @@ def baixar_arquivo(projeto_id: int, arquivo_id: int):
 PASTA_FRONT = Path(__file__).parent.parent / "frontend"
 if PASTA_FRONT.is_dir():
     app.mount("/", StaticFiles(directory=PASTA_FRONT, html=True), name="frontend")
+
+
+# --- Notificações ------------------------------------------
+
+@app.get("/usuarios/{usuario_id}/notificacoes")
+def listar_notificacoes(usuario_id: int):
+    conn = conectar()
+    try:
+        return repositorio.listar_notificacoes(conn, usuario_id)
+    finally:
+        conn.close()
+
+
+@app.patch("/notificacoes/{notificacao_id}/lida")
+def marcar_notificacao_lida(notificacao_id: int, usuario_id: int = Query(...)):
+    conn = conectar()
+    try:
+        atualizado_id = repositorio.marcar_notificacao_lida(conn, notificacao_id, usuario_id)
+        if atualizado_id is None:
+            raise HTTPException(status_code=404, detail="Notificação não encontrada")
+        return {"id": atualizado_id, "lida": True}
+    finally:
+        conn.close()

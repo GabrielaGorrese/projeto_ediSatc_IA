@@ -135,7 +135,7 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
             type="button"
             aria-label="Mais opções"
             onClick={handleAbrirMenu}
-            className="-mr-2.5 rounded-full transition hover:bg-gray-100"
+            className="-mr-0.5 rounded-full transition hover:bg-gray-100"
           >
             <EllipsisVerticalIcon className="h-5 w-5 text-gray-400" />
           </button>
@@ -247,11 +247,12 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
         </Link>
       </div>
 
-      <div className="flex flex-col border border-borda rounded-xl bg-cinza p-5 pt-8">
-        {projetos.length === 0 ? (
+      <div className="flex flex-col border border-borda rounded-xl bg-cinza p-5 pt-8 max-h-64">
+        <div className="overflow-y-auto -mr-4">
+          {projetos.length === 0 ? (
           <p className="mt-2 text-xs text-gray-400">Nenhum projeto cadastrado ainda.</p>
         ) : (
-          <ul className="mt-2 space-y-2">
+          <ul className="mt-2 space-y-2 mr-2">
             {projetos.map((p) => (
               <ProjetoItem
                 key={p.id}
@@ -264,6 +265,7 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
             ))}
           </ul>
         )}
+        </div>
       </div>
 
       <ConfirmacaoModal

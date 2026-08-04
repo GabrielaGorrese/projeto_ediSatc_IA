@@ -4,6 +4,7 @@ import { apiFetch } from "../api/client.js";
 import EditalCard, { parseData, statusEdital, CategoriaTag } from "../components/EditalCard.jsx";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
+import { CheckCircleIcon, XCircleIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
 
 
 const BG_GRADIENT =

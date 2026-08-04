@@ -2,7 +2,7 @@ import { apiFetch } from "../api/client.js";
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, FolderArrowDownIcon } from "@heroicons/react/24/solid";
+import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, ArchiveBoxIcon } from "@heroicons/react/24/solid";
 
 function parseData(valor) {
   if (!valor || valor === "--") return null;
@@ -157,23 +157,23 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
             </button>
 
             {menuAberto && (
-              <div className="absolute left-full top-0 ml-2 z-50 min-w-[180px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+              <div className="absolute left-full top-0 ml-2 z-50 min-w-[210px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg ">
 
                 <button
                   type="button"
                   onClick={handleAcessarDetalhes}
-                  className="w-full rounded-md px-3 py-2 text-left text-xs text-[#313B31] hover:bg-gray-50"
+                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
                 >
-                  <EyeIcon className="text-gray-600 mr-2 inline h-3 w-3" />
+                  <EyeIcon className="text-[#414f42] mr-2 inline size-4" />
                   Acessar detalhes
                 </button>
 
                 <button
                   type="button"
                   onClick={handleEnviarProjeto}
-                  className="w-full rounded-md px-3 py-2 text-left text-xs text-[#313B31] hover:bg-gray-50"
+                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
                 >
-                  <FolderPlusIcon className="text-gray-600 mr-2 inline h-3 w-3" />
+                  <FolderPlusIcon className="text-[#414f42] mr-2 inline size-4" />
                   Cadastrar projeto
                 </button>
 
@@ -184,9 +184,9 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
                     <button
                       type="button"
                       onClick={handleArquivar}
-                      className="w-full rounded-md px-3 py-2 text-left text-xs text-red-600 hover:bg-gray-50"
+                      className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#c43114] hover:bg-[#c43114]/10"
                     >
-                      <FolderArrowDownIcon className="text-red-500 mr-2 inline h-3 w-3" />
+                      <ArchiveBoxIcon className="text-[#c43114] mr-2 inline size-4" />
                       {arquivando ? "Arquivando..." : "Arquivar"}
                     </button>
                   </>

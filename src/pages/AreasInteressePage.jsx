@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { apiFetch } from "../api/client.js";
+import { useLocation, useNavigate } from "react-router-dom";
+import { apiFetch, API_URL } from "../api/client.js";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
@@ -22,6 +22,7 @@ export default function AreasInteressePage() {
   const [selecionadas, setSelecionadas] = useState([]);
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const location = useLocation();
 
   function toggle(area) {
     setSelecionadas((atual) =>
@@ -35,17 +36,36 @@ export default function AreasInteressePage() {
       return;
     }
     const cadastro = JSON.parse(sessionStorage.getItem("cadastro") || "{}");
-    if (!cadastro.email || !cadastro.senha) {
+    if (!cadastro.nome || !cadastro.email || !cadastro.senha) {
       navigate("/cadastro");
       return;
     }
     setErro("");
     setCarregando(true);
     try {
-      await apiFetch("/registrar", {
+      const usuarioCriado = await apiFetch("/registrar", {
         method: "POST",
-        body: JSON.stringify({ email: cadastro.email, senha: cadastro.senha, tag: selecionadas }),
+        body: JSON.stringify({
+          nome: cadastro.nome,
+          email: cadastro.email,
+          senha: cadastro.senha,
+          tag: selecionadas,
+        }),
       });
+
+      const foto = location.state?.foto;
+      if (foto) {
+        const formData = new FormData();
+        formData.append("foto", foto);
+        const res = await fetch(`${API_URL}/usuarios/${usuarioCriado.id}/foto`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) {
+          throw new Error("Falha ao enviar foto de perfil.");
+        }
+      }
+
       sessionStorage.removeItem("cadastro");
       navigate("/");
     } catch (err) {

@@ -40,8 +40,12 @@ export default function SideBar() {
 
           <hr className="my-2 border-white/20" />
 
+          <Link to="/meus-projetos">
+            <p className="ml-2 mt-3 cursor-pointer text-sm text-white/80 hover:text-white/60">Meus projetos</p>
+          </Link>
+
           <Link to="/projetos-pendentes">
-            <p className="ml-2 mt-3 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos pendentes</p>
+            <p className="ml-2 mt-1 cursor-pointer text-sm text-white/80 hover:text-white/60">Projetos pendentes</p>
           </Link>
 
           <Link to="/projetos-aprovados">
@@ -53,6 +57,7 @@ export default function SideBar() {
           </Link>
         </div>
 
+        {}
         <div>
           <h2 className="mt-8 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-white">
             <LightBulbIcon className="h-4 w-4 text-white" />

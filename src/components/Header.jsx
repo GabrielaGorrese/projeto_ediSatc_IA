@@ -1,12 +1,20 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { MagnifyingGlassIcon, UserIcon, ArrowLeftIcon } from "@heroicons/react/24/solid";
-import { BellIcon } from "@heroicons/react/24/outline";
+import { MagnifyingGlassIcon, UserIcon, ArrowLeftIcon, FolderPlusIcon } from "@heroicons/react/24/solid";
+import { CheckCircleIcon } from "@heroicons/react/24/outline";
+import { BellIcon, EnvelopeOpenIcon } from "@heroicons/react/24/outline";
+import { apiFetch, API_URL } from "../api/client.js";
 
 export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltarPara }) {
   const navigate = useNavigate();
   const [menuAberto, setMenuAberto] = useState(false);
   const menuRef = useRef(null);
+
+  const [notificacoes, setNotificacoes] = useState([]);
+  const [notifAberto, setNotifAberto] = useState(false);
+  const notifRef = useRef(null);
+
+  const usuario = JSON.parse(localStorage.getItem("usuario") || "null");
 
   useEffect(() => {
     function handleClickFora(event) {
@@ -22,6 +30,29 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
     localStorage.removeItem("usuario");
     setMenuAberto(false);
     navigate("/");
+  }
+
+  useEffect(() => {
+      if (!usuario?.id) return;
+      apiFetch(`/usuarios/${usuario.id}/notificacoes`)
+          .then(setNotificacoes)
+          .catch((err) => console.error("Erro ao buscar notificações:", err));
+  }, [usuario?.id]);
+
+  const naoLidas = notificacoes.filter((n) => !n.lida).length;
+
+  async function marcarComoLida(notif) {
+      if (notif.lida) return;
+      try {
+          await apiFetch(`/notificacoes/${notif.id}/lida?usuario_id=${usuario.id}`, {
+              method: "PATCH",
+          });
+          setNotificacoes((prev) =>
+              prev.map((n) => (n.id === notif.id ? { ...n, lida: true } : n))
+          );
+      } catch (err) {
+          console.error("Erro ao marcar notificação:", err);
+      }
   }
 
   return (
@@ -48,19 +79,96 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
         </button>
       )}
       <div className="flex items-center gap-4">
-        <BellIcon className="h-6 w-6 text-gray-500/50 hover:text-gray-500/75" />
-        <div className="relative" ref={menuRef}>
+        <div className="relative" ref={notifRef}>
           <button
-            type="button"
-            aria-label="Perfil"
-            onClick={() => setMenuAberto((prev) => !prev)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E3E6EA] transition hover:bg-[#d6dade]"
+              type="button"
+              aria-label="Notificações"
+              onClick={() => setNotifAberto((prev) => !prev)}
+              className="relative"
           >
-            <UserIcon className="h-4 w-4 text-gray-500" />
+              <BellIcon className="cursor-pointer h-6 w-6 text-gray-500/50 hover:text-gray-500/75" />
+              {naoLidas > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+                      {naoLidas}
+                  </span>
+              )}
+          </button>
+
+          {notifAberto && (
+            <div className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+                {notificacoes.filter((n) => !n.lida).length === 0 ? (
+                  <>
+                  <EnvelopeOpenIcon className="stroke-1 mx-auto mt-5 size-8 text-gray-400" />
+                    <p className="px-3 py-2 text-center text-sm text-gray-400 mb-4">
+                        Nada por aqui...
+                    </p>
+                  </>
+                ) : (
+                    <ul className="max-h-80 space-y-1 overflow-y-auto">
+                        {notificacoes
+                            .filter((n) => !n.lida)
+                            .map((n) => (
+                                <li
+                                    key={n.id}
+                                    className="flex items-center gap-2 rounded-md px-3 py-2 text-xs bg-[#348953]/5 font-medium text-[#2C382D]"
+                                >
+                                    <BellIcon className="inline h-8 w-8 mr-1 text-gray-400" />
+                                    {n.mensagem}
+                                    <CheckCircleIcon
+                                        onClick={() => marcarComoLida(n)}
+                                        title="Marcar como lida"
+                                        className="cursor-pointer inline h-7 w-7 ml-2 text-gray-400 hover:text-[#348953]"
+                                    />
+                                </li>
+                            ))}
+                        
+                        
+                    </ul>
+                )}
+                <div className="border-t border-gray-300 my-2" />
+                  <li
+                    onClick={() => {
+                        setNotifAberto(false);
+                        navigate("/notificacoes");
+                    }}
+                    className="cursor-pointer rounded-md px-3 py-2 text-center text-sm font-semibold text-[#348953] hover:bg-[#348953]/10"
+                  >
+                      Ver todas as notificações
+                  </li>
+            </div>
+        )}
+      </div>
+        <div className="cursor-pointer relative" ref={menuRef}>
+          <button
+              type="button"
+              aria-label="Perfil"
+              onClick={() => setMenuAberto((prev) => !prev)}
+              className="cursor-pointer flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA] transition hover:bg-[#d6dade]"
+          >
+              {usuario?.id ? (
+                  <img
+                      src={`${API_URL}/usuarios/${usuario.id}/foto`}
+                      alt="Foto de perfil"
+                      className="cursor-pointer h-full w-full object-cover"
+                      onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                          e.currentTarget.nextSibling.style.display = "flex";
+                      }}
+                  />
+              ) : null}
+              <UserIcon
+                  className="cursor-pointer h-4 w-4 text-gray-500"
+                  style={{ display: usuario?.id ? "none" : "flex" }}
+              />
           </button>
 
           {menuAberto && (
             <div className="absolute right-0 top-11 z-50 min-w-[120px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+              {usuario?.nome && (
+                  <div className="px-3 py-2 text-sm font-semibold text-[#2C382D] border-b border-gray-100 mb-1 truncate">
+                      {usuario.nome}
+                  </div>
+              )}
               <button
                 type="button"
                 onClick={handleSair}

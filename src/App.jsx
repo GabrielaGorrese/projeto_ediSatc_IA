@@ -10,6 +10,8 @@ import ProjetoDetalhePage from "./pages/ProjetoDetalhePage.jsx";
 import EditaisArquivados from "./pages/EditaisArquivados.jsx";
 import ProjetosAprovados from "./pages/ProjetosAprovados.jsx";
 import ProjetosArquivados from "./pages/ProjetosArquivados.jsx";
+import NotificacoesPage from "./pages/NotificacoesPage.jsx";
+import MeusProjetos from "./pages/MeusProjetos.jsx";
 
 export default function App() {
   return (
@@ -22,10 +24,12 @@ export default function App() {
         <Route path="/editais-arquivados" element={<EditaisArquivados />} />
         <Route path="/editais/:id" element={<EditalDetalhePage />} />
         <Route path="/editais/:id/cadastrar-projeto" element={<CadastrarProjeto />} />
+        <Route path="/meus-projetos" element={<MeusProjetos />} />
         <Route path="/projetos-pendentes" element={<ProjetosPendentes />} />
         <Route path="/projetos-aprovados" element={<ProjetosAprovados />} />
         <Route path="/projetos-arquivados" element={<ProjetosArquivados />} />
         <Route path="/projetos/:id" element={<ProjetoDetalhePage />} />
+        <Route path="/notificacoes" element={<NotificacoesPage />} />
       </Routes>
     </BrowserRouter>
   );

@@ -1,7 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { apiFetch } from "../api/client.js";
-import { useRef } from "react";
+import { apiFetch, API_URL } from "../api/client.js";
 import { UserIcon, PlusIcon, XMarkIcon, PaperClipIcon } from "@heroicons/react/24/solid";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
@@ -30,8 +29,17 @@ export default function CadastrarProjeto() {
     const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
     const nomeSolicitante = usuario.nome || usuario.email?.split("@")[0] || "Usuário";
 
-    const [equipe, setEquipe] = useState([nomeSolicitante]);
-    const [novoMembro, setNovoMembro] = useState("");
+    const usuarioLogado = JSON.parse(localStorage.getItem("usuario") || "null");
+
+    const [equipe, setEquipe] = useState(
+        usuarioLogado
+            ? [{ usuario_id: usuarioLogado.id, nome: usuarioLogado.nome }]
+            : []
+    );
+    const [busca, setBusca] = useState("");
+    const [sugestoes, setSugestoes] = useState([]);
+    const [mostrarSugestoes, setMostrarSugestoes] = useState(false);
+    const debounceRef = useRef(null);
 
     const [arquivos, setArquivos] = useState([]);
     const inputArquivoRef = useRef(null);
@@ -89,7 +97,7 @@ export default function CadastrarProjeto() {
             body: JSON.stringify({
                 nome,
                 descricao,
-                solicitante: nomeSolicitante,
+                solicitante_id: usuario.id,
                 coordenador,
                 valor: valorParaNumero(valor),
                 previsao_inicio: previsaoInicio || null,
@@ -102,12 +110,14 @@ export default function CadastrarProjeto() {
         const projetoId = projeto.id;
 
         await Promise.all(
-            equipe.map((nomeMembro) =>
-                apiFetch(`/projetos/${projetoId}/membros`, {
-                    method: "POST",
-                    body: JSON.stringify({ nome: nomeMembro }),
-                })
-            )
+            equipe
+                .filter((membro) => membro.usuario_id)
+                .map((membro) =>
+                    apiFetch(`/projetos/${projetoId}/membros`, {
+                        method: "POST",
+                        body: JSON.stringify({ usuario_id: membro.usuario_id }),
+                    })
+                )
         );
 
         if (arquivos.length > 0) {
@@ -127,6 +137,34 @@ export default function CadastrarProjeto() {
         } finally {
         setEnviando(false);
         }
+    }
+
+    useEffect(() => {
+        if (busca.trim().length < 2) {
+            setSugestoes([]);
+            return;
+        }
+        clearTimeout(debounceRef.current);
+        debounceRef.current = setTimeout(async () => {
+            try {
+                const dados = await apiFetch(`/usuarios/buscar?q=${encodeURIComponent(busca)}`);
+                setSugestoes(dados.filter((u) => !equipe.some((m) => m.usuario_id === u.id)));
+            } catch (err) {
+                console.error("Erro ao buscar usuários:", err);
+            }
+        }, 300);
+        return () => clearTimeout(debounceRef.current);
+    }, [busca, equipe]);
+
+    function adicionarMembro(usuario) {
+        setEquipe((prev) => [...prev, { usuario_id: usuario.id, nome: usuario.nome }]);
+        setBusca("");
+        setSugestoes([]);
+        setMostrarSugestoes(false);
+    }
+
+    function removerMembro(index) {
+        setEquipe((prev) => prev.filter((_, i) => i !== index));
     }
 
     return (
@@ -278,58 +316,93 @@ export default function CadastrarProjeto() {
                             </label>
                             <div className="mt-1 flex h-[240px] w-full flex-col rounded-md border border-borda bg-white px-3 py-2">
                                 <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-5 [scrollbar-gutter:stable]">
-                                {equipe.map((nome, i) => (
-                                    <li
-                                        key={i}
-                                        className={
-                                            i === 0
-                                            ? "mt-1 w-full rounded-md border border-borda bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none flex items-center justify-between"
-                                            : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-borda"
-                                        }
+                                    {equipe.map((membro, i) => (
+                                        <li
+                                            key={membro.usuario_id ?? i}
+                                            className={
+                                                i === 0
+                                                    ? "mt-1 w-full rounded-md border border-borda bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none flex items-center justify-between"
+                                                    : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-borda"
+                                            }
                                         >
-                                        <span className="flex items-center gap-2">
-                                            <UserIcon className="h-4 w-4" />
-                                            {nome}
-                                        </span>
-                                        {i !== 0 && (
-                                            <button
-                                            type="button"
-                                            onClick={() => removerMembro(i)}
-                                            className="text-gray-400 hover:text-red-500"
-                                            aria-label={`Remover ${nome}`}
-                                            >
-                                            <XMarkIcon className="h-4 w-4 cursor-pointer" />
-                                            </button>
-                                        )}
-                                    </li>
-                                ))}
+                                            <span className="flex items-center gap-2">
+                                                <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                                                    {membro.usuario_id ? (
+                                                        <img
+                                                            src={`${API_URL}/usuarios/${membro.usuario_id}/foto`}
+                                                            alt={membro.nome}
+                                                            className="h-full w-full object-cover"
+                                                            onError={(e) => {
+                                                                e.currentTarget.style.display = "none";
+                                                                e.currentTarget.nextSibling.style.display = "flex";
+                                                            }}
+                                                        />
+                                                    ) : null}
+                                                    <UserIcon
+                                                        className="h-3.5 w-3.5 text-gray-500"
+                                                        style={{ display: membro.usuario_id ? "none" : "flex" }}
+                                                    />
+                                                </span>
+                                                {membro.nome}
+                                            </span>
+                                            {i !== 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removerMembro(i)}
+                                                    className="text-gray-400 hover:text-red-500"
+                                                    aria-label={`Remover ${membro.nome}`}
+                                                >
+                                                    <XMarkIcon className="h-4 w-4 cursor-pointer" />
+                                                </button>
+                                            )}
+                                        </li>
+                                    ))}
                                 </ul>
 
-                                <div className="mt-2 flex items-center gap-2 border-t border-borda pt-2">
-                                <input
-                                    type="text"
-                                    value={novoMembro}
-                                    onChange={(e) => setNovoMembro(e.target.value)}
-                                    onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
-                                        e.preventDefault();
-                                        adicionarMembro();
-                                    }
-                                    }}
-                                    placeholder="Nome do integrante"
-                                    className="flex-1 rounded-md border border-borda px-2 py-1 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={adicionarMembro}
-                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#348953] text-white transition hover:bg-[#2a7044]"
-                                    aria-label="Adicionar integrante"
-                                >
-                                    <PlusIcon className="h-4 w-4 cursor-pointer" />
-                                </button>
+                                <div className="relative mt-2 border-t border-borda pt-2">
+                                    <input
+                                        type="text"
+                                        value={busca}
+                                        onChange={(e) => {
+                                            setBusca(e.target.value);
+                                            setMostrarSugestoes(true);
+                                        }}
+                                        onFocus={() => setMostrarSugestoes(true)}
+                                        onBlur={() => setTimeout(() => setMostrarSugestoes(false), 150)}
+                                        placeholder="Buscar integrante por nome..."
+                                        className="w-full rounded-md border border-borda px-2 py-1 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    />
+                                    {mostrarSugestoes && sugestoes.length > 0 && (
+                                        <ul className="absolute bottom-full z-10 mb-1 max-h-40 w-full overflow-y-auto rounded-md border border-borda bg-white shadow-md">
+                                            {sugestoes.map((usuario) => (
+                                                <li
+                                                    key={usuario.id}
+                                                    onMouseDown={() => adicionarMembro(usuario)}
+                                                    className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-[#2C382D] hover:bg-gray-100"
+                                                >
+                                                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                                                        <img
+                                                            src={`${API_URL}/usuarios/${usuario.id}/foto`}
+                                                            alt={usuario.nome}
+                                                            className="h-full w-full object-cover"
+                                                            onError={(e) => {
+                                                                e.currentTarget.style.display = "none";
+                                                                e.currentTarget.nextSibling.style.display = "flex";
+                                                            }}
+                                                        />
+                                                        <UserIcon className="hidden h-4 w-4 text-gray-500" />
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <div className="truncate font-medium">{usuario.nome}</div>
+                                                        <div className="truncate text-xs text-gray-500">{usuario.email}</div>
+                                                    </div>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
                                 </div>
                             </div>
-                            </div>
+                        </div>
 
                         <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx-8 md:block" />
 

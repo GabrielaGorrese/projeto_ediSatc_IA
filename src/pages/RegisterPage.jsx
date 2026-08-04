@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import logo from "../assets/edisatc-logo.png";
+import { UserIcon, CameraIcon } from "@heroicons/react/24/solid";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
@@ -10,16 +10,26 @@ const inputClass =
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: "", senha: "" });
+  const [form, setForm] = useState({ nome: "", email: "", senha: "" });
+  const [foto, setFoto] = useState(null);
+  const [previewFoto, setPreviewFoto] = useState(null);
+  const inputFotoRef = useRef(null);
 
   function update(campo) {
     return (e) => setForm((f) => ({ ...f, [campo]: e.target.value }));
   }
 
+  function handleSelecionarFoto(e) {
+    const arquivo = e.target.files?.[0];
+    if (!arquivo) return;
+    setFoto(arquivo);
+    setPreviewFoto(URL.createObjectURL(arquivo));
+  }
+
   function handleSubmit(e) {
     e.preventDefault();
     sessionStorage.setItem("cadastro", JSON.stringify(form));
-    navigate("/areas-interesse");
+    navigate("/areas-interesse", { state: { foto } });
   }
 
   return (
@@ -39,11 +49,30 @@ export default function RegisterPage() {
 
         <div className="flex flex-col md:flex-row items-stretch gap-10 md:gap-0">
           <div className="flex-1 flex items-center justify-center md:pr-12">
-            <img
-              src={logo}
-              alt="EDISATC"
-              className="w-56 sm:w-72 max-w-full select-none"
-              draggable={false}
+            <button
+              type="button"
+              onClick={() => inputFotoRef.current?.click()}
+              className="group relative flex h-56 w-56 sm:h-72 sm:w-72 max-w-full items-center justify-center rounded-full border-2 border-dashed border-[#CCCCCC] bg-[#FCFCFC] transition hover:border-[#348953]"
+            >
+              {previewFoto ? (
+                <img
+                  src={previewFoto}
+                  alt="Prévia da foto de perfil"
+                  className="h-full w-full rounded-full object-cover"
+                />
+              ) : (
+                <UserIcon className="h-20 w-20 text-gray-300" />
+              )}
+              <span className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#348953] text-white shadow-md transition group-hover:bg-[#2a7044]">
+                <CameraIcon className="h-5 w-5" />
+              </span>
+            </button>
+            <input
+              ref={inputFotoRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleSelecionarFoto}
+              className="hidden"
             />
           </div>
 
@@ -52,10 +81,22 @@ export default function RegisterPage() {
           <div className="flex-1 w-full md:pl-12 flex items-center">
             <form onSubmit={handleSubmit} className="w-full space-y-5">
               <div>
-                <label
-                  htmlFor="email"
-                  className="block font-semibold text-[#2F2F2F] mb-2"
-                >
+                <label htmlFor="nome" className="block font-semibold text-[#2F2F2F] mb-2">
+                  Nome completo
+                </label>
+                <input
+                  id="nome"
+                  type="text"
+                  value={form.nome}
+                  onChange={update("nome")}
+                  placeholder="Digite seu nome completo"
+                  required
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="email" className="block font-semibold text-[#2F2F2F] mb-2">
                   E-mail
                 </label>
                 <input
@@ -70,10 +111,7 @@ export default function RegisterPage() {
               </div>
 
               <div>
-                <label
-                  htmlFor="senha"
-                  className="block font-semibold text-[#2F2F2F] mb-2"
-                >
+                <label htmlFor="senha" className="block font-semibold text-[#2F2F2F] mb-2">
                   Senha
                 </label>
                 <input
