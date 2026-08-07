@@ -43,17 +43,44 @@ export default function NotificacoesPage() {
         carregar();
     }, [usuario?.id]);
 
+    function MensagemComNegrito({ texto }) {
+        const partes = texto.split(/(\*\*.*?\*\*)/g);
+        return (
+            <>
+                {partes.map((parte, i) =>
+                    parte.startsWith("**") && parte.endsWith("**") ? (
+                        <strong key={i}>{parte.slice(2, -2)}</strong>
+                    ) : (
+                        <span key={i}>{parte}</span>
+                    )
+                )}
+            </>
+        );
+    }
+
     async function marcarComoLida(notif) {
         if (notif.lida) return;
+
+        setNotificacoes((prev) =>
+            prev.map((n) => (n.id === notif.id ? { ...n, saindo: true } : n))
+        );
+
+        setTimeout(() => {
+            setNotificacoes((prev) =>
+                prev.map((n) => (n.id === notif.id ? { ...n, lida: true, saindo: false } : n))
+            );
+        }, 300);
+
         try {
             await apiFetch(`/notificacoes/${notif.id}/lida?usuario_id=${usuario.id}`, {
                 method: "PATCH",
             });
-            setNotificacoes((prev) =>
-                prev.map((n) => (n.id === notif.id ? { ...n, lida: true } : n))
-            );
         } catch (err) {
             console.error("Erro ao marcar notificação:", err);
+
+            setNotificacoes((prev) =>
+                prev.map((n) => (n.id === notif.id ? { ...n, lida: false, saindo: false } : n))
+            );
         }
     }
 
@@ -84,7 +111,7 @@ export default function NotificacoesPage() {
                                     }
                                 >
                                     <BellIcon className="h-6 w-6 shrink-0 text-gray-400" />
-                                    <span className="flex-1">{n.mensagem}</span>
+                                    <span className="flex-1"><MensagemComNegrito texto={n.mensagem} /></span>
                                     <span className="text-xs text-gray-400">{formatarDataBR(n.criado_em)}</span>
                                     <CheckCircleIcon
                                         onClick={() => marcarComoLida(n)}

@@ -49,21 +49,26 @@ def analisar_edital_pdf_gemini(url):
     Sua tarefa é atuar como um analista. Resuma os detalhes do edital, catalogando-os
     para facilitar o trabalho dos colaboradores. Seja objetivo e claro.
     Não invente informações que não estejam no texto.
-    Se algum campo não for encontrado no edital, use "Não informado".
+    Se algum campo não for encontrado no edital, retorne somente "Não informado".
 
     Estrutura esperada:
 
-    - resumo: visão geral do edital (máx. 4 linhas)
-    - objetivo_principal: máx. 2 linhas
-    - area_atuacao: máx. 2 linhas
-    - pesquisadores_necessarios: lista de áreas/perfis com justificativa
-    - custos: custos envolvidos para o participante (máx. 2 linhas)
-    - bolsas: valores, quantidade e duração (máx. 2 linhas)
-    - financiamento: valor total disponibilizado em R$ (ex: "R$ 500.000,00" ou faixa)
-    - prazos: três datas — abertura, limite de submissão e divulgação
-    - tags: EXATAMENTE 3 tags escolhidas entre:
+    - resumo: Uma visão geral do edital, focando nos principais pontos e ofertas. Direta, curta e objetiva. (Máximo de linhas: 4)
+    - objetivo_principal: Principal objetivo do edital. Ressalte o que esse edital busca aprimorar, e como isso deve ser feito. (Máximo de linhas: 2)
+    - area_atuacao: Retorne as grandes áreas de atuação desse edital, focando em cursos de graduação ou setores de serviço. (Máximo de linhas: 2)
+    - pesquisadores_necessarios: Liste diferentes áreas e perfis que são necessários para o sucesso do edital, com justificativa. (Cada área/perfil será um item diferente de um dicionário)
+    - custos: Retorne os custos e recursos envolvidos no edital para seus participantes, bem como as possíveis contrapartidas. (Máximo de linhas: 2)
+    - bolsas: Destaque as bolsas oferecidas, ressaltando valores, critérios, quantidade e duração. (Máximo de linhas: 4)
+    - financiamento: Valor total disponibilizado pela organização fomentadora em R$, seja em valores precisos ou faixas de preço. (Máximo 2 linhas)
+    - prazos: Retorne três datas, formatadas em dd/mm/yyy: Data de abertura para submissões, Data de limite para submissões e Data da divulgação de resultados.
+    - elegibilidade: Resuma os critérios de elegibilidade, destacando quem pode participar e quais são as restrições. (Máximo de linhas: 4)
+    - requisitos: Liste os requisitos obrigatórios para a participação, incluindo documentação, qualificações e experiência necessária. (Máximo de linhas: 4)
+    - desclassificacao: Destaque os motivos que podem levar à desclassificação. (Máximo de linhas: 4)
+    - submissao: Explique o processo de submissão, incluindo etapas, formatos aceitos e prazos. (Máximo de linhas: 4)
+    - tags: Escolha EXATAMENTE 3 tags que definam o edital. As opções são, exclusivamente:
             Inovação, Empreendedorismo, Biotecnologia, Sustentabilidade,
             Industrial, Marketing, Computação, Mecânica, Elétrica
+    
 
     Retorne EXCLUSIVAMENTE em JSON, exatamente nesta estrutura (sem markdown):
     {{
@@ -80,6 +85,10 @@ def analisar_edital_pdf_gemini(url):
         "limite_submissoes": "...",
         "divulgacao_resultados": "..."
         }},
+        "elegibilidade": "...",
+        "requisitos": "...",
+        "desclassificacao": "...",
+        "submissao": "...",
         "tags": ["...", "...", "..."]
     }}
     }}
@@ -117,6 +126,10 @@ def analisar_edital_pdf_gemini(url):
                             "divulgacao_resultados"
                         ]
                     },
+                    "elegibilidade": {"type": "string"},
+                    "requisitos": {"type": "string"},
+                    "desclassificacao": {"type": "string"},
+                    "submissao": {"type": "string"},
                     "tags": {
                         "type": "array",
                         "items": {
@@ -139,8 +152,15 @@ def analisar_edital_pdf_gemini(url):
                     "resumo",
                     "objetivo_principal",
                     "area_atuacao",
+                    "pesquisadores_necessarios",
+                    "custos",
+                    "bolsas",
                     "financiamento",
                     "prazos",
+                    "elegibilidade",
+                    "requisitos",
+                    "desclassificacao",
+                    "submissao",
                     "tags"
                 ]
             }

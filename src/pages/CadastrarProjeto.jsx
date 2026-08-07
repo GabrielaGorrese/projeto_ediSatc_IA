@@ -236,7 +236,7 @@ export default function CadastrarProjeto() {
 
                             <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx-8 md:block" />
 
-                            <div>
+                            <div className="flex-1">
                                 <label className="block text-sm font-semibold text-[#2C382D]">
                                     Previsão de início
                                     <Obrigatorio />
@@ -250,7 +250,7 @@ export default function CadastrarProjeto() {
                                 />
                             </div>
 
-                            <div>
+                            <div className="flex-1">
                                 <label className="block text-sm font-semibold text-[#2C382D]">
                                     Previsão de término
                                     <Obrigatorio />
@@ -264,7 +264,7 @@ export default function CadastrarProjeto() {
                                 />
                             </div>
 
-                            <div>
+                            <div className="flex-1">
                                 <label className="block text-sm font-semibold text-[#2C382D]">
                                     Valor total
                                     <Obrigatorio />

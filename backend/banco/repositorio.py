@@ -53,17 +53,28 @@ def inserir_edital(conn, edital, resumo):
     r = {}
     if isinstance(resumo, dict) and "resumo_edital" in resumo:
         r = resumo["resumo_edital"]
+
+    prazos_ia = r.get("prazos") or {}
+
+    def _valido(v):
+        return v not in (None, "", "--")
+
+    prazo_inicial = edital.get("prazo_inicial") if _valido(edital.get("prazo_inicial")) else prazos_ia.get("abertura_submissoes")
+    prazo_final = edital.get("prazo_final") if _valido(edital.get("prazo_final")) else prazos_ia.get("limite_submissoes")
+
     sql = """
         INSERT INTO editais(
             titulo, organizacao, prazo_inicial, prazo_final, pagina_link, edital_link,
-            resumo, objetivo_principal, area_atuacao, tag, pesquisadores_necessarios,
-            custos_e_lucros_ou_bolsas, resumo_prazos, outras_informacoes_relevantes,
+            resumo, objetivo_principal, area_atuacao, pesquisadores_necessarios,
+            custos, bolsas, financiamento, elegibilidade, requisitos,
+            desclassificacao, submissao, resumo_prazos, tags,
             resumo_completo, data_resumo
         ) VALUES(
             %(titulo)s, %(organizacao)s, %(prazo_inicial)s, %(prazo_final)s,
             %(pagina_link)s, %(edital_link)s,
-            %(resumo)s, %(objetivo)s, %(area)s, %(tag)s, %(pesquisadores)s,
-            %(custos)s, %(prazos)s, %(outras)s,
+            %(resumo)s, %(objetivo)s, %(area)s, %(pesquisadores)s,
+            %(custos)s, %(bolsas)s, %(financiamento)s, %(elegibilidade)s, %(requisitos)s,
+            %(desclassificacao)s, %(submissao)s, %(prazos)s, %(tags)s,
             %(completo)s, NOW()
         )
         ON CONFLICT(edital_link) DO NOTHING
@@ -72,18 +83,23 @@ def inserir_edital(conn, edital, resumo):
     params = {
         "titulo": edital["titulo"],
         "organizacao": edital["organizacao"],
-        "prazo_inicial": edital["prazo_inicial"],
-        "prazo_final": edital["prazo_final"],
+        "prazo_inicial": prazo_inicial,
+        "prazo_final": prazo_final,
         "pagina_link": edital["pagina_link"],
         "edital_link": edital["edital_link"],
         "resumo": r.get("resumo"),
         "objetivo": r.get("objetivo_principal"),
         "area": r.get("area_atuacao"),
-        "tag": _extrair_tag(r),
         "pesquisadores": Json(r.get("pesquisadores_necessarios")),
-        "custos": _extrair_custos(r),
+        "custos": r.get("custos"),
+        "bolsas": r.get("bolsas"),
+        "financiamento": r.get("financiamento"),
+        "elegibilidade": r.get("elegibilidade"),
+        "requisitos": r.get("requisitos"),
+        "desclassificacao": r.get("desclassificacao"),
+        "submissao": r.get("submissao"),
         "prazos": _extrair_prazos(r),
-        "outras": r.get("outras_informacoes_relevantes"),
+        "tags": Json(r.get("tags")),
         "completo": Json(resumo) if isinstance(resumo, dict) else None,
     }
 
@@ -125,6 +141,14 @@ def buscar_edital(conn, edital_id):
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute("SELECT * FROM editais WHERE id = %s", (edital_id,))
         return cur.fetchone()
+
+
+def deletar_edital(conn, edital_id):
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM editais WHERE id = %s RETURNING id", (edital_id,))
+        linha = cur.fetchone()
+    conn.commit()
+    return linha[0] if linha else None
 
 
 def criar_usuario(conn, email, senha_hash, tags, cargo="COLABORADOR", nome=None):
@@ -229,6 +253,39 @@ def listar_projetos(conn, usuario_id=None, edital_id=None):
         return cur.fetchall()
 
 
+def listar_meus_projetos(conn, usuario_id):
+    with conn.cursor(row_factory=dict_row) as cur:
+        # projetos onde o usuário é o solicitante
+        cur.execute(
+            """
+            SELECT id, nome, criado_em, status
+            FROM projetos
+            WHERE solicitante_id = %s
+            ORDER BY criado_em DESC
+            """,
+            (usuario_id,),
+        )
+        como_solicitante = cur.fetchall()
+
+        # projetos onde o usuário é membro (mas não o solicitante)
+        cur.execute(
+            """
+            SELECT p.id, p.nome, p.criado_em, p.status
+            FROM projetos p
+            INNER JOIN projeto_membros pm ON pm.projeto_id = p.id
+            WHERE pm.usuario_id = %s AND p.solicitante_id != %s
+            ORDER BY p.criado_em DESC
+            """,
+            (usuario_id, usuario_id),
+        )
+        como_membro = cur.fetchall()
+
+    return {
+        "como_solicitante": como_solicitante,
+        "como_membro": como_membro,
+    }
+
+
 def buscar_projeto(conn, projeto_id):
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
@@ -252,14 +309,24 @@ def atualizar_projeto(conn, projeto_id, dados):
         return buscar_projeto(conn, projeto_id)
 
     set_clause = ", ".join(f"{campo} = %({campo})s" for campo in atualizacoes)
-    sql = f"UPDATE projetos SET {set_clause} WHERE id = %(id)s RETURNING id;"
+    sql = f"UPDATE projetos SET {set_clause} WHERE id = %(id)s RETURNING id, nome, solicitante_id;"
     atualizacoes["id"] = projeto_id
 
-    with conn.cursor() as cur:
-        cur.execute(sql, atualizacoes)
-        linha = cur.fetchone()
-    conn.commit()
-    return linha[0] if linha else None
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql, atualizacoes)
+            projeto = cur.fetchone()
+
+            if projeto and atualizacoes.get("status") == "aprovado":
+                cur.execute(
+                    "INSERT INTO notificacoes (usuario_id, projeto_id, mensagem) VALUES (%s, %s, %s)",
+                    (projeto["solicitante_id"], projeto_id, f"Parabéns! Seu projeto **{projeto['nome']}** foi aprovado."),
+                )
+        conn.commit()
+        return projeto["id"] if projeto else None
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def deletar_projeto(conn, projeto_id):
@@ -294,7 +361,7 @@ def adicionar_membro(conn, projeto_id, usuario_id):
             if projeto and usuario_id != projeto["criador_id"]:
                 cur.execute(
                     "INSERT INTO notificacoes (usuario_id, projeto_id, mensagem) VALUES (%s, %s, %s)",
-                    (usuario_id, projeto_id, f"Você foi adicionado à equipe do projeto \"{projeto['nome']}\""),
+                    (usuario_id, projeto_id, f"Você foi adicionado à equipe do projeto **{projeto['nome']}**."),
                 )
     conn.commit()
     return novo

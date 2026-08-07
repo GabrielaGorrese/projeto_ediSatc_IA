@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
+import { createPortal } from "react-dom";
 import {
   FolderIcon,
   UserCircleIcon,
@@ -7,8 +8,9 @@ import {
   EllipsisVerticalIcon,
   CheckCircleIcon,
   FolderArrowDownIcon,
+  ArchiveBoxIcon
 } from "@heroicons/react/24/solid";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, API_URL } from "../api/client.js";
 import ConfirmacaoModal from "./ConfirmacaoModal"
 
 function parseData(valor) {
@@ -42,12 +44,20 @@ function CategoriaTag({ children }) {
 
 function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
   const [menuAberto, setMenuAberto] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [processando, setProcessando] = useState(false);
   const menuRef = useRef(null);
+  const botaoRef = useRef(null);
+
 
   useEffect(() => {
     function handleClickFora(event) {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(event.target) &&
+        botaoRef.current &&
+        !botaoRef.current.contains(event.target)
+      ) {
         setMenuAberto(false);
       }
     }
@@ -55,9 +65,26 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
     return () => document.removeEventListener("mousedown", handleClickFora);
   }, []);
 
+  useEffect(() => {
+      if (!menuAberto) return;
+
+      function handleScroll() {
+          setMenuAberto(false);
+      }
+      document.addEventListener("scroll", handleScroll, true);
+      return () => document.removeEventListener("scroll", handleScroll, true);
+  }, [menuAberto]);
+
   function handleAbrirMenu(event) {
     event.preventDefault();
     event.stopPropagation();
+    if (!menuAberto && botaoRef.current) {
+      const rect = botaoRef.current.getBoundingClientRect();
+      setMenuPos({
+        top: rect.bottom + window.scrollY + 4,
+        left: rect.right + window.scrollX - 180, // 180 = largura do menu (min-w-[180px])
+      });
+    }
     setMenuAberto((prev) => !prev);
   }
 
@@ -124,14 +151,25 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
 
       <span className="flex w-56 items-center justify-end gap-2">
         <p className="text-xs text-gray-500">{projeto.solicitante}</p>
-        <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />
+        <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+          <img
+              src={`${API_URL}/usuarios/${projeto.solicitante_id}/foto`}
+              alt={projeto.solicitante_nome}
+              className="h-full w-full object-cover"
+              onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                  e.currentTarget.nextSibling.style.display = "flex";
+              }}
+          />
+        </span>
         <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
       </span>
     </Link>
 
       {isGerente && (
-        <div className="relative shrink-0" ref={menuRef}>
+        <div className="relative shrink-0">
           <button
+            ref={botaoRef}
             type="button"
             aria-label="Mais opções"
             onClick={handleAbrirMenu}
@@ -140,33 +178,39 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
             <EllipsisVerticalIcon className="h-5 w-5 text-gray-400" />
           </button>
 
-          {menuAberto && (
-            <div className="absolute right-0 top-8 z-50 min-w-[180px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
-              {projeto.status === "pendente" && (
-                <button
-                  type="button"
-                  onClick={handleAprovar}
-                  disabled={processando}
-                  className="w-full rounded-md px-3 py-2 text-left text-xs text-[#348953] hover:bg-gray-50 disabled:opacity-50"
-                >
-                  <CheckCircleIcon className="mr-2 inline h-3 w-3" />
-                  {processando ? "Aprovando..." : "Aprovar"}
-                </button>
-              )}
+          {menuAberto &&
+            createPortal(
+              <div
+                ref={menuRef}
+                style={{ top: menuPos.top, left: menuPos.left }}
+                className="fixed z-50 min-w-[180px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg"
+              >
+                {projeto.status === "pendente" && (
+                  <button
+                    type="button"
+                    onClick={handleAprovar}
+                    disabled={processando}
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#348953] hover:bg-[#348953]/10"
+                  >
+                    <CheckCircleIcon className="text-[#348953] mr-2 inline size-4" />
+                    {processando ? "Aprovando..." : "Aprovar"}
+                  </button>
+                )}
 
-              {projeto.status !== "arquivado" && (
-                <button
-                  type="button"
-                  onClick={handleArquivar}
-                  disabled={processando}
-                  className="w-full rounded-md px-3 py-2 text-left text-xs text-red-600 hover:bg-gray-50 disabled:opacity-50"
-                >
-                  <FolderArrowDownIcon className="mr-2 inline h-3 w-3" />
-                  {processando ? "Arquivando..." : "Arquivar"}
-                </button>
-              )}
-            </div>
-          )}
+                {projeto.status !== "arquivado" && (
+                  <button
+                    type="button"
+                    onClick={handleArquivar}
+                    disabled={processando}
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#c43114] hover:bg-[#c43114]/10"
+                  >
+                    <ArchiveBoxIcon className="text-[#c43114] mr-2 inline size-4" />
+                    {processando ? "Arquivando..." : "Arquivar"}
+                  </button>
+                )}
+              </div>,
+              document.body
+            )}
         </div>
       )}
     </li>

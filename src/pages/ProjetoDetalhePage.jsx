@@ -234,17 +234,6 @@ export default function ProjetoDetalhePage() {
               </div>
 
               <div className="flex items-center gap-2 border-t pt-6 border-borda pt-4">
-                <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
-                    <img
-                        src={`${API_URL}/usuarios/${projeto.solicitante_id}/foto`}
-                        alt={projeto.solicitante_nome}
-                        className="h-full w-full object-cover"
-                        onError={(e) => {
-                            e.currentTarget.style.display = "none";
-                            e.currentTarget.nextSibling.style.display = "flex";
-                        }}
-                    />
-                </span>
                 <span className="text-sm text-gray-700">
                     Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante_nome || "—"}</span>
                 </span>

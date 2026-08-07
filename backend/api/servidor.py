@@ -71,6 +71,17 @@ def atualizar_edital(edital_id: int, edital: EditalAtualizar):
     finally:
         conn.close()
 
+@app.delete("/editais/{edital_id}")
+def deletar_edital(edital_id: int):
+    conn = conectar()
+    try:
+        removido_id = repositorio.deletar_edital(conn, edital_id)
+        if removido_id is None:
+            raise HTTPException(status_code=404, detail="Edital não encontrado")
+        return {"id": removido_id, "removido": True}
+    finally:
+        conn.close()
+
 
 
 @app.post("/pipeline/executar")
@@ -168,6 +179,17 @@ def baixar_foto_perfil(usuario_id: int):
         if usuario is None or not usuario.get("foto_perfil"):
             raise HTTPException(status_code=404, detail="Foto não encontrada")
         return FileResponse(usuario["foto_perfil"])
+    finally:
+        conn.close()
+
+@app.get("/usuarios/{usuario_id}/projetos/meus")
+def listar_meus_projetos(usuario_id: int):
+    """Lista os projetos do usuário, separados em 'como solicitante' e 'como membro'."""
+    conn = conectar()
+    try:
+        if repositorio.buscar_usuario_por_id(conn, usuario_id) is None:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+        return repositorio.listar_meus_projetos(conn, usuario_id)
     finally:
         conn.close()
 

@@ -18,7 +18,6 @@ import re
 
 def conectarWebDriver():
     service = Service()
-
     options = Options()
     # torna a página invisível. para ver o scraping em ação, basta comentar essa linha
     options.add_argument("--headless")

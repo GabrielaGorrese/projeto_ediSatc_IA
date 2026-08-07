@@ -4,7 +4,7 @@ import { apiFetch } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import {  PaperClipIcon  } from "@heroicons/react/24/outline";
-import { UserCircleIcon, ChevronRightIcon, DocumentIcon, FolderIcon, CreditCardIcon, InformationCircleIcon, ClockIcon } from "@heroicons/react/24/solid";
+import { UserCircleIcon, ChevronRightIcon, DocumentIcon, FolderIcon, CreditCardIcon, InformationCircleIcon, ClockIcon, UsersIcon } from "@heroicons/react/24/solid";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
@@ -77,7 +77,13 @@ export default function EditalDetalhePage() {
     ? [
         { titulo: "Objetivo principal", texto: edital.objetivo_principal },
         { titulo: "Área de atuação", texto: edital.area_atuacao },
-        { titulo: "Custos e bolsas", texto: edital.custos_e_lucros_ou_bolsas },
+        { titulo: "Custos", texto: edital.custos },
+        { titulo: "Bolsas", texto: edital.bolsas },
+        { titulo: "Financiamento", texto: edital.financiamento },
+        { titulo: "Elegibilidade", texto: edital.elegibilidade },
+        { titulo: "Requisitos", texto: edital.requisitos },
+        { titulo: "Motivos de desclassificação", texto: edital.desclassificacao },
+        { titulo: "Processo de submissão", texto: edital.submissao },
         { titulo: "Outras informações", texto: edital.outras_informacoes_relevantes },
       ].filter((i) => i.texto)
     : [];
@@ -120,7 +126,10 @@ export default function EditalDetalhePage() {
                 </p>
               )}
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                {edital.tag && <CategoriaTag>{edital.tag}</CategoriaTag>}
+                {Array.isArray(edital.tags) &&
+                  edital.tags.map((tag, i) => (
+                    <CategoriaTag key={i}>{tag}</CategoriaTag>
+                  ))}
               </div>
             </header>
 
@@ -168,6 +177,26 @@ export default function EditalDetalhePage() {
                 </section>
               </>
             )}
+
+            {Array.isArray(edital.pesquisadores_necessarios) &&
+              edital.pesquisadores_necessarios.length > 0 && (
+                <>
+                  <div className="my-8 border-t border-borda" />
+                  <section>
+                    <SectionTitle icon={<UsersIcon className="h-5 w-5 fill-[#348953]" />}>
+                      Perfis necessários
+                    </SectionTitle>
+                    <ul className="mt-6 space-y-3">
+                      {edital.pesquisadores_necessarios.map((perfil, i) => (
+                        <li key={i} className="flex gap-3">
+                          <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#348953]" />
+                          <p className="text-sm leading-relaxed text-gray-600">{perfil}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                </>
+              )}
 
             {edital.resumo_prazos && (
               <>

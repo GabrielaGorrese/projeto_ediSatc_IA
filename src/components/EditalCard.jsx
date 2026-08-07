@@ -2,7 +2,8 @@ import { apiFetch } from "../api/client.js";
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, ArchiveBoxIcon } from "@heroicons/react/24/solid";
+import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, ArchiveBoxIcon, TrashIcon } from "@heroicons/react/24/solid";
+import PerguntaModal from "./PerguntaModal";
 
 function parseData(valor) {
   if (!valor || valor === "--") return null;
@@ -38,6 +39,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
   const status = statusEdital(edital.prazo_final);
   const isarquivado = modo === "arquivado" || edital.isarquivado || status === "Vencido";
   const [arquivando, setArquivando] = useState(false);
+  const [modalDeletarAberto, setModalDeletarAberto] = useState(false);
 
   const usuario = useMemo(
     () => JSON.parse(localStorage.getItem("usuario") || "{}"),
@@ -81,6 +83,32 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
     }
   }
 
+  function handleDeletar(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto(false);
+
+    if (arquivando) return;
+    setModalDeletarAberto(true);
+  }
+
+  async function confirmarDelecao() {
+    setModalDeletarAberto(false);
+    setArquivando(true);
+
+    try {
+      await apiFetch(`/editais/${edital.id}`, {
+        method: "DELETE",
+      });
+      onArquivado?.(edital.id);
+    } catch (err) {
+      console.error("Erro ao deletar edital:", err);
+      alert("Não foi possível deletar o edital. Tente novamente.");
+    } finally {
+      setArquivando(false);
+    }
+  }
+
   function handleAbrirMenu(event) {
     event.preventDefault();
     event.stopPropagation();
@@ -102,6 +130,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
   }
 
   return (
+    <>
     <Link
       to={`/editais/${edital.id}`}
       className={
@@ -177,17 +206,34 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
                   Cadastrar projeto
                 </button>
 
-                {isGerente && !isarquivado && (
+                {isGerente && (
                   <>
                     <div className="my-1 h-px bg-gray-200" />
+                  </>
+                )}
 
+                {isGerente && !isarquivado && (
+                  <>
                     <button
                       type="button"
                       onClick={handleArquivar}
+                      className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
+                    >
+                      <ArchiveBoxIcon className="text-[#414f42] mr-2 inline size-4" />
+                      {arquivando ? "Arquivando..." : "Arquivar"}
+                    </button>
+                  </>
+                )}
+
+                {isGerente && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleDeletar}
                       className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#c43114] hover:bg-[#c43114]/10"
                     >
-                      <ArchiveBoxIcon className="text-[#c43114] mr-2 inline size-4" />
-                      {arquivando ? "Arquivando..." : "Arquivar"}
+                      <TrashIcon className="text-[#c43114] mr-2 inline size-4" />
+                      {arquivando ? "Deletando..." : "Deletar"}
                     </button>
                   </>
                 )}
@@ -237,7 +283,21 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
         </div>
       </div>
     </Link>
+
+    <PerguntaModal
+      aberto={modalDeletarAberto}
+      tipo="confirmacao"
+      titulo="Deletar edital?"
+      mensagem="Tem certeza que deseja deletar este edital? Todos os projetos associados serão perdidos."
+      textoConfirmar="Deletar"
+      textoCancelar="Não deletar"
+      aoConfirmar={confirmarDelecao}
+      aoFechar={() => setModalDeletarAberto(false)}
+    />
+    </>
   );
+
+  
 }
 
 export { parseData, formatarData, statusEdital, CategoriaTag };

@@ -39,19 +39,46 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
           .catch((err) => console.error("Erro ao buscar notificações:", err));
   }, [usuario?.id]);
 
+  function MensagemComNegrito({ texto }) {
+      const partes = texto.split(/(\*\*.*?\*\*)/g);
+      return (
+          <>
+              {partes.map((parte, i) =>
+                  parte.startsWith("**") && parte.endsWith("**") ? (
+                      <strong key={i}>{parte.slice(2, -2)}</strong>
+                  ) : (
+                      <span key={i}>{parte}</span>
+                  )
+              )}
+          </>
+      );
+  }
+
   const naoLidas = notificacoes.filter((n) => !n.lida).length;
 
   async function marcarComoLida(notif) {
       if (notif.lida) return;
+
+      setNotificacoes((prev) =>
+          prev.map((n) => (n.id === notif.id ? { ...n, saindo: true } : n))
+      );
+
+      setTimeout(() => {
+          setNotificacoes((prev) =>
+              prev.map((n) => (n.id === notif.id ? { ...n, lida: true, saindo: false } : n))
+          );
+      }, 300);
+
       try {
           await apiFetch(`/notificacoes/${notif.id}/lida?usuario_id=${usuario.id}`, {
               method: "PATCH",
           });
-          setNotificacoes((prev) =>
-              prev.map((n) => (n.id === notif.id ? { ...n, lida: true } : n))
-          );
       } catch (err) {
           console.error("Erro ao marcar notificação:", err);
+  
+          setNotificacoes((prev) =>
+              prev.map((n) => (n.id === notif.id ? { ...n, lida: false, saindo: false } : n))
+          );
       }
   }
 
@@ -95,7 +122,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
           </button>
 
           {notifAberto && (
-            <div className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+            <div className="absolute right-0 top-11 z-50 w-112 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
                 {notificacoes.filter((n) => !n.lida).length === 0 ? (
                   <>
                   <EnvelopeOpenIcon className="stroke-1 mx-auto mt-5 size-8 text-gray-400" />
@@ -110,15 +137,18 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
                             .map((n) => (
                                 <li
                                     key={n.id}
-                                    className="flex items-center gap-2 rounded-md px-3 py-2 text-xs bg-[#348953]/5 font-medium text-[#2C382D]"
+                                    className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs bg-[#348953]/5 font-medium text-[#2C382D] transition-[opacity,transform] duration-300 ease-out ${
+                                        n.saindo ? "opacity-0" : "opacity-100"
+                                    }`}
                                 >
-                                    <BellIcon className="inline h-8 w-8 mr-1 text-gray-400" />
-                                    {n.mensagem}
-                                    <CheckCircleIcon
-                                        onClick={() => marcarComoLida(n)}
-                                        title="Marcar como lida"
-                                        className="cursor-pointer inline h-7 w-7 ml-2 text-gray-400 hover:text-[#348953]"
-                                    />
+                                    <span className="h-2 w-2 mr-1 rounded-full bg-[#348953] shrink-0"/>
+                                    <span className="flex-1 min-w-0"><MensagemComNegrito texto={n.mensagem} /></span>
+                                    <button
+                                      onClick={() => marcarComoLida(n)}
+                                      className="cursor-pointer inline-flex items-center gap-4 ml-2 px-3 py-1 text-xs rounded-md border border-gray-300 text-gray-500 hover:text-[#348953] hover:border-[#348953] transition-colors whitespace-nowrap shrink-0"
+                                    >
+                                      Marcar como lida
+                                    </button>
                                 </li>
                             ))}
                         
