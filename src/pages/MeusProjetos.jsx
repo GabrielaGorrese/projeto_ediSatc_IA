@@ -30,13 +30,13 @@ export default function MeusProjetos() {
     return (
     <div className="flex h-screen overflow-hidden" style={{ background: '#fff' }}>
         <SideBar className="h-full flex-shrink-0"/>
-        <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-6 py-6 sm:px-10 sm:py-8">
+        <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
             <Header modo="voltar"/>
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-2xl font-bold text-[#2C382D]">Meus projetos</h2>
+                <h2 className="text-3xl font-bold tracking-tight text-[#2C382D] mb-3">Meus projetos</h2>
             </div>
 
-            <div className="mt-6">
+            <div className="mt-4">
 
                 <h2 className="text-lg text-gray-500 mb-4">Como solicitante</h2>
                     <ul className="grid grid-cols-2 gap-2">

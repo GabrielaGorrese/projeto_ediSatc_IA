@@ -8,7 +8,8 @@ import {
   EllipsisVerticalIcon,
   CheckCircleIcon,
   FolderArrowDownIcon,
-  ArchiveBoxIcon
+  ArchiveBoxIcon,
+  CalendarIcon
 } from "@heroicons/react/24/solid";
 import { apiFetch, API_URL } from "../api/client.js";
 import ConfirmacaoModal from "./ConfirmacaoModal"
@@ -32,6 +33,34 @@ function statusEdital(prazoFinal) {
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
   return d >= hoje ? "A vencer" : "Vencido";
+}
+
+function diasRestantes(prazoFinal) {
+  const d = parseData(prazoFinal);
+  if (!d) return null;
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const diff = Math.ceil((d - hoje) / (1000 * 60 * 60 * 24));
+  return diff;
+}
+
+function corUrgencia(dias, isarquivado) {
+  if (isarquivado) return { badge: "text-gray-600 bg-gray-100", dot: "bg-gray-400" };
+  if (dias === null) return { badge: "text-gray-600 bg-gray-100", dot: "bg-gray-400" };
+  if (dias < 0) return { badge: "text-red-800 bg-red-50", dot: "bg-red-500" };
+  if (dias <= 5) return { badge: "text-red-800 bg-red-50", dot: "bg-red-500" };
+  if (dias <= 15) return { badge: "text-amber-800 bg-amber-50", dot: "bg-amber-500" };
+  return { badge: "text-green-800 bg-green-50", dot: "bg-green-500" };
+}
+
+function textoUrgencia(dias, status) {
+  if (status === "Sem prazo") return "Sem prazo";
+  if (dias === null) return status;
+  if (dias < 0) return "Vencido";
+  if (dias === 0) return "Vence hoje";
+  if (dias === 1) return "Vence amanhã";
+  if (dias <= 15) return `Vence em ${dias} dias`;
+  return "A vencer";
 }
 
 function CategoriaTag({ children }) {
@@ -82,7 +111,7 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
       const rect = botaoRef.current.getBoundingClientRect();
       setMenuPos({
         top: rect.bottom + window.scrollY + 4,
-        left: rect.right + window.scrollX - 180, // 180 = largura do menu (min-w-[180px])
+        left: rect.right + window.scrollX - 180,
       });
     }
     setMenuAberto((prev) => !prev);
@@ -133,11 +162,10 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
   }
 
   return (
-    
   <li className="flex items-center justify-between gap-2">
     <Link
       to={`/projetos/${projeto.id}`}
-      className="flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer rounded-lg border border-borda bg-[#FFFFFF] px-3 py-2 hover:border-[#348953] hover:shadow-sm transition"
+      className="flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer rounded-lg border border-borda bg-[#FFFFFF] px-3 py-2 shadow-sm hover:border-[#348953] hover:shadow-md transition"
     >
       <span className="flex items-center w-86 gap-2 min-w-0">
         <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
@@ -157,8 +185,6 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
               alt={projeto.solicitante_nome}
               className="h-full w-full object-cover"
               onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                  e.currentTarget.nextSibling.style.display = "flex";
               }}
           />
         </span>
@@ -182,7 +208,6 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
             createPortal(
               <div
                 ref={menuRef}
-                style={{ top: menuPos.top, left: menuPos.left }}
                 className="fixed z-50 min-w-[180px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg"
               >
                 {projeto.status === "pendente" && (
@@ -221,6 +246,8 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
   const status = statusEdital(edital.prazo_final);
   const [modalAberto, setModalAberto] = useState(false);
   const isarquivado = edital.isarquivado || status === "Vencido";
+  const dias = diasRestantes(edital.prazo_final);
+  const cor = corUrgencia(dias, isarquivado);
 
   const usuario = useMemo(
     () => JSON.parse(localStorage.getItem("usuario") || "{}"),
@@ -232,62 +259,29 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
     <div>
       <div
         className={
-          "relative z-10 -mb-6 w-full flex flex-col rounded-2xl border border-bordaDark bg-white p-5 transition hover:border-[#348953] shadow-sm hover:shadow-lg " +
-          (novo ? "border-[#348953] ring-2 ring-[#348953]/30" : "border-[#B1B1B1]")
+          "relative z-10 -mb-6 w-full flex flex-col rounded-2xl border bg-white p-5 shadow-sm transition hover:border-[#348953] hover:shadow-md " +
+          (novo ? "border-[#348953]" : "border-borda")
         }
       >
         <Link to={`/editais/${edital.id}`} className="flex flex-col">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-xs text-[#313B31]">
-              <span
-                className={
-                  "h-2.5 w-2.5 rounded-full " +
-                  (isarquivado
-                    ? "bg-gray-400"
-                    : status === "A vencer"
-                    ? "bg-[#FFA500]"
-                    : status === "Vencido"
-                    ? "bg-red-400"
-                    : "bg-gray-400")
-                }
-              />
-              {status}
-              {novo && (
-                <span className="rounded-full bg-[#348953] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-                  Novo
-                </span>
-              )}
+          <div className="flex items-center justify-between gap-2">
+            <span className={"inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium " + cor.badge}>
+              <span className={"h-1.5 w-1.5 rounded-full " + cor.dot} />
+              {textoUrgencia(dias, status)}
             </span>
-            <span
-              className={
-                "rounded px-2.5 py-1 text-sm font-semibold " +
-                (isarquivado
-                  ? "text-gray-600 bg-gray-400/20"
-                  : status === "A vencer"
-                  ? "text-yellow-800 bg-[#FFA500]/20"
-                  : status === "Vencido"
-                  ? "text-red-700 bg-red-400/20"
-                  : "text-gray-800 bg-gray-400/20")
-              }
-            >
-              {formatarData(edital.prazo_final)}
-            </span>
+
+            {novo && (
+              <span className="rounded-md bg-[#348953]/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#348953]">
+                Novo
+              </span>
+            )}
           </div>
 
-          <div
-            className={
-              "mt-3 h-0.5 rounded " +
-              (isarquivado
-                ? "bg-gray-400"
-                : status === "A vencer"
-                ? "bg-[#FFA500]"
-                : status === "Vencido"
-                ? "bg-red-400"
-                : "bg-gray-400")
-            }
-          />
-
           <h3 className="mt-4 font-bold leading-snug text-[#2C382D]">{edital.titulo}</h3>
+          <span className="flex items-center mt-1.5 gap-1.5 text-xs text-gray-500">
+            <CalendarIcon className="h-3.5 w-3.5" />
+            {formatarData(edital.prazo_final)}
+          </span>
         </Link>
       </div>
 
@@ -322,4 +316,4 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
   );
 }
 
-export { parseData, formatarData, statusEdital, CategoriaTag };
+export { parseData, formatarData, statusEdital, diasRestantes, CategoriaTag };

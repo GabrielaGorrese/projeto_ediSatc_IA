@@ -114,7 +114,7 @@ def listar_editais(conn, tags=None):
     with conn.cursor(row_factory=dict_row) as cur:
         if tags:
             cur.execute(
-                "SELECT * FROM editais WHERE tag = ANY(%s) OR tag = 'Outros' ORDER BY id DESC",
+                "SELECT * FROM editais WHERE tags ?| %s ORDER BY id DESC",
                 (tags,),
             )
         else:

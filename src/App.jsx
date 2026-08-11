@@ -12,6 +12,7 @@ import ProjetosAprovados from "./pages/ProjetosAprovados.jsx";
 import ProjetosArquivados from "./pages/ProjetosArquivados.jsx";
 import NotificacoesPage from "./pages/NotificacoesPage.jsx";
 import MeusProjetos from "./pages/MeusProjetos.jsx";
+import PerfilPage from "./pages/PerfilPage.jsx";
 
 export default function App() {
   return (
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/projetos-arquivados" element={<ProjetosArquivados />} />
         <Route path="/projetos/:id" element={<ProjetoDetalhePage />} />
         <Route path="/notificacoes" element={<NotificacoesPage />} />
+        <Route path="/perfil" element={<PerfilPage />} />
       </Routes>
     </BrowserRouter>
   );

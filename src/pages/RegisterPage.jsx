@@ -37,7 +37,7 @@ export default function RegisterPage() {
       className="min-h-screen w-full flex items-center justify-center p-4 sm:p-8"
       style={{ background: BG_GRADIENT }}
     >
-      <main className="w-full max-w-5xl bg-white rounded-xl shadow-2xl px-6 py-10 sm:px-14 sm:py-12">
+      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
         <header className="text-center mb-10">
           <h1 className="text-2xl sm:text-3xl font-bold text-[#2F2F2F]">
             Cadastro

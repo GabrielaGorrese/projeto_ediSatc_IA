@@ -42,6 +42,27 @@ function CategoriaTag({ children }) {
   );
 }
 
+const LABELS = {
+  Abertura: "Abertura das submissões",
+  Limite: "Limite para submissões",
+  Resultado: "Divulgação de resultados",
+};
+
+function parsePrazos(resumo) {
+  if (!resumo) return [];
+
+  return resumo
+    .split("|")
+    .map((parte) => {
+      const [chave, data] = parte.split(":").map((s) => s.trim());
+      return {
+        label: LABELS[chave] || chave,
+        data,
+      };
+    })
+    .filter((p) => p.label && p.data);
+}
+
 export default function EditalDetalhePage() {
   const { id } = useParams();
   const [edital, setEdital] = useState(null);
@@ -79,7 +100,6 @@ export default function EditalDetalhePage() {
         { titulo: "Área de atuação", texto: edital.area_atuacao },
         { titulo: "Custos", texto: edital.custos },
         { titulo: "Bolsas", texto: edital.bolsas },
-        { titulo: "Financiamento", texto: edital.financiamento },
         { titulo: "Elegibilidade", texto: edital.elegibilidade },
         { titulo: "Requisitos", texto: edital.requisitos },
         { titulo: "Motivos de desclassificação", texto: edital.desclassificacao },
@@ -88,17 +108,14 @@ export default function EditalDetalhePage() {
       ].filter((i) => i.texto)
     : [];
 
-  const prazos = edital
-    ? [
-        { label: "Abertura das submissões", data: formatarData(edital.prazo_inicial) },
-        { label: "Limite para submissões", data: formatarData(edital.prazo_final) },
-      ].filter((p) => p.data !== "—")
-    : [];
+  const financiamento = edital?.financiamento || null;
+
+  const prazos = edital?.resumo_prazos ? parsePrazos(edital.resumo_prazos) : [];
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: '#fff' }}>
       <SideBar className="h-full flex-shrink-0"/>
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-6 py-6 sm:px-10 sm:py-8">
+      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
         <Header modo="voltar"/>
 
         {carregando && (
@@ -140,7 +157,7 @@ export default function EditalDetalhePage() {
                   <SectionTitle icon={<ClockIcon className="h-5 w-5 fill-[#348953]" />}>
                     Prazos importantes
                   </SectionTitle>
-                  <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
                     {prazos.map((p, i) => (
                       <div
                         key={i}
@@ -163,17 +180,17 @@ export default function EditalDetalhePage() {
                     Informações adicionais
                   </SectionTitle>
 
-                  <div className="mt-6 grid grid-cols-1 gap-x-12 gap-y-5 md:grid-cols-2">
-                    {infos.map((info, i) => (
-                      <div key={i} className="flex gap-3">
-                        <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#348953]" />
-                        <p className="text-sm leading-relaxed text-gray-600">
-                          <span className="font-bold text-[#313B31]">{info.titulo}:</span>{" "}
-                          {info.texto}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
+                  <div className="mt-6 columns-1 md:columns-2 gap-x-12">
+                  {infos.map((info, i) => (
+                    <div key={i} className="mb-5 flex gap-3 break-inside-avoid">
+                      <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#348953]" />
+                      <p className="text-sm text-justify leading-relaxed text-gray-600">
+                        <span className="font-bold text-[#313B31]">{info.titulo}:</span>{" "}
+                        {info.texto}
+                      </p>
+                    </div>
+                  ))}
+                </div>
                 </section>
               </>
             )}
@@ -198,50 +215,52 @@ export default function EditalDetalhePage() {
                 </>
               )}
 
-            {edital.resumo_prazos && (
+            {(edital.resumo_prazos || edital.edital_link) && (
               <>
                 <div className="my-8 border-t border-borda" />
-                <section>
-                  <SectionTitle icon={<CreditCardIcon className="h-5 w-5 fill-[#348953]" />}>
-                    Resumo de prazos e valores
-                  </SectionTitle>
-                  <div className="mt-6 rounded-md border border-borda bg-cinza px-8 py-6">
-                    <p className="text-sm leading-relaxed text-gray-600">{edital.resumo_prazos}</p>
-                  </div>
-                </section>
-              </>
-            )}
+                <div className="grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-2">
+                  {edital.resumo_prazos && (
+                    <section className="flex flex-col">
+                      <SectionTitle icon={<CreditCardIcon className="h-5 w-5 fill-[#348953]" />}>
+                        Financiamento
+                      </SectionTitle>
+                      <div className="flex flex-1 items-baseline gap-2 mt-6 rounded-md border border-borda bg-cinza px-8 py-6">
+                        <p className="mt-1 text-3xl font-bold text-[#313B31]">{edital.financiamento}</p>
+                        <p className="text-xs text-gray-500">em recursos disponibilizados</p>
+                      </div>
+                    </section>
+                  )}
 
-            {edital.edital_link && (
-              <>
-                <div className="my-8 border-t border-borda" />
-                <section>
-                  <SectionTitle icon={<DocumentIcon className="h-5 w-5 fill-[#348953]" />}>
-                    Documentos
-                  </SectionTitle>
+                  {edital.edital_link && (
+                    <section className="flex flex-col">
+                      <SectionTitle icon={<DocumentIcon className="h-5 w-5 fill-[#348953]" />}>
+                        Documento
+                      </SectionTitle>
 
-                  <div className="mt-6 rounded-md border border-borda bg-cinza px-6 py-6">
-                    <a
-                      href={edital.edital_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
-                    >
-                      <PaperClipIcon className="h-4 w-4 shrink-0 text-[#B1B1B1]" />
-                      <span className="min-w-0 flex-1">
-                        <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">
-                          Edital
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          {edital.edital_link}
-                        </p>
-                      </span>
-                      <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
-                    </a>
-                  </div>
-                  <div className="mt-5">
-                  </div>
-                </section>
+                      <div className="mt-6 flex flex-1 flex-col justify-center rounded-md border border-borda bg-cinza px-4 py-4">
+                        <a
+                          href={edital.edital_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
+                        >
+                          <PaperClipIcon className="h-4 w-4 shrink-0 text-[#B1B1B1]" />
+                          <span className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">
+                              Edital
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              {edital.edital_link.length > 30
+                                ? `${edital.edital_link.slice(0, 30)}...`
+                                : edital.edital_link}
+                            </p>
+                          </span>
+                          <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
+                        </a>
+                      </div>
+                    </section>
+                  )}
+                </div>
               </>
             )}
 

@@ -56,10 +56,10 @@ def analisar_edital_pdf_gemini(url):
     - resumo: Uma visão geral do edital, focando nos principais pontos e ofertas. Direta, curta e objetiva. (Máximo de linhas: 4)
     - objetivo_principal: Principal objetivo do edital. Ressalte o que esse edital busca aprimorar, e como isso deve ser feito. (Máximo de linhas: 2)
     - area_atuacao: Retorne as grandes áreas de atuação desse edital, focando em cursos de graduação ou setores de serviço. (Máximo de linhas: 2)
-    - pesquisadores_necessarios: Liste diferentes áreas e perfis que são necessários para o sucesso do edital, com justificativa. (Cada área/perfil será um item diferente de um dicionário)
+    - pesquisadores_necessarios: Liste diferentes áreas e perfis que são necessários para o sucesso do edital, com justificativa. (Cada área/perfil será um item diferente de um dicionário. Número máximo de itens: 4)
     - custos: Retorne os custos e recursos envolvidos no edital para seus participantes, bem como as possíveis contrapartidas. (Máximo de linhas: 2)
     - bolsas: Destaque as bolsas oferecidas, ressaltando valores, critérios, quantidade e duração. (Máximo de linhas: 4)
-    - financiamento: Valor total disponibilizado pela organização fomentadora em R$, seja em valores precisos ou faixas de preço. (Máximo 2 linhas)
+    - financiamento: Valor total disponibilizado pela organização fomentadora em R$, seja em valores precisos ou faixas de preço. (Retorne somente a moeda e o valor, ex: "R$ 500.000,00" ou "R$ 500.000,00 a R$ 1.000.000,00")
     - prazos: Retorne três datas, formatadas em dd/mm/yyy: Data de abertura para submissões, Data de limite para submissões e Data da divulgação de resultados.
     - elegibilidade: Resuma os critérios de elegibilidade, destacando quem pode participar e quais são as restrições. (Máximo de linhas: 4)
     - requisitos: Liste os requisitos obrigatórios para a participação, incluindo documentação, qualificações e experiência necessária. (Máximo de linhas: 4)

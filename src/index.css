@@ -1,15 +1,15 @@
 @import "tailwindcss";
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700;800&display=swap");
 
 @theme {
   --color-titulo: #2C382D;
   --color-borda: #bcbcbc;
-  --color-bordaDark: #d1d1d1;
+  --color-bordaDark: #a4a4a4;
   --color-cinza: #fafafa;
-  
 }
 
 :root {
-  font-family: "Poppins", system-ui, -apple-system, sans-serif;
+  font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 

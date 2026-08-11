@@ -193,6 +193,18 @@ def listar_meus_projetos(usuario_id: int):
     finally:
         conn.close()
 
+@app.get("/usuarios/{usuario_id}")
+def obter_usuario(usuario_id: int):
+    conn = conectar()
+    try:
+        usuario = repositorio.buscar_usuario_por_id(conn, usuario_id)
+        if usuario is None:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+        usuario.pop("senha_hash", None)
+        return usuario
+    finally:
+        conn.close()
+
 # ---------------------------------------------------------------------------
 # Projetos
 # ---------------------------------------------------------------------------

@@ -64,7 +64,7 @@ export default function ProjetoDetalhePage() {
     return (
     <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
       <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-6 py-6 sm:px-10 sm:py-8">
+      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
         <Header modo="voltar"/>
 
         {carregando ? (
