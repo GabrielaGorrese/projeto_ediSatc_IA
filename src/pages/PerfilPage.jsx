@@ -43,13 +43,9 @@ function AbaProjetos({ abaAtiva, setAbaAtiva, totalSolicitante, totalMembro }) {
   const indiceAtivo = abas.findIndex((a) => a.key === abaAtiva);
 
   return (
-    <div className="relative mt-5 flex rounded-lg bg-cinza p-1">
+    <div className="relative -mt-1 gap-4 flex rounded-lg bg-cinza">
       <div
         className="absolute inset-y-1 rounded-md bg-white shadow-sm transition-transform duration-300 ease-out"
-        style={{
-          width: `calc(${100 / abas.length}% - 4px)`,
-          transform: `translateX(calc(${indiceAtivo * 100}% + ${indiceAtivo * 4}px))`,
-        }}
       />
       {abas.map((aba) => (
         <button
@@ -57,7 +53,7 @@ function AbaProjetos({ abaAtiva, setAbaAtiva, totalSolicitante, totalMembro }) {
           onClick={() => setAbaAtiva(aba.key)}
           className={
             "relative z-10 flex-1 items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-semibold transition-colors duration-200 cursor-pointer " +
-            (abaAtiva === aba.key ? "text-[#2C382D]" : "text-gray-500 hover:text-gray-700")
+            (abaAtiva === aba.key ? "text-[#2C382D] border border-[#348953]" : "text-gray-500 hover:text-gray-700")
           }
         >
           {aba.label}
@@ -173,7 +169,7 @@ export default function PerfilPage() {
             <section>
               <h3 className="flex items-center gap-2 text-lg font-bold text-[#2C382D]">
                 <FolderIcon className="h-5 w-5 text-[#348953]" />
-                Meus projetos
+                Projetos
               </h3>
 
               {projetos.solicitante.length === 0 && projetos.membro.length === 0 ? (
@@ -181,7 +177,7 @@ export default function PerfilPage() {
                   Você ainda não criou nem participa de nenhum projeto.
                 </p>
               ) : (
-                <>
+                <div className="mt-4 rounded-xl border border-borda bg-white p-4 shadow-sm sm:p-5">
                   <AbaProjetos
                     abaAtiva={abaAtiva}
                     setAbaAtiva={setAbaAtiva}
@@ -189,18 +185,20 @@ export default function PerfilPage() {
                     totalMembro={projetos.membro.length}
                   />
 
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {listaAtiva.length === 0 ? (
-                      <p className="col-span-full text-sm text-gray-400">
-                        {abaAtiva === "solicitante"
-                          ? "Você ainda não criou nenhum projeto."
-                          : "Você ainda não é membro de nenhum projeto."}
-                      </p>
-                    ) : (
-                      listaAtiva.map((p) => <ProjetoCard key={p.id} projeto={p} />)
-                    )}
-                  </div>
-                </>
+                  {listaAtiva.length === 0 ? (
+                    <p className="mt-8 text-center text-sm text-gray-400">
+                      {abaAtiva === "solicitante"
+                        ? "Você ainda não criou nenhum projeto."
+                        : "Você ainda não é membro de nenhum projeto."}
+                    </p>
+                  ) : (
+                    <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {listaAtiva.map((p) => (
+                        <ProjetoCard key={p.id} projeto={p} />
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </section>
           </>
