@@ -240,7 +240,15 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
       </div>
 
       <div className="flex flex-1 flex-col">
-        <h3 className="mt-4 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
+        {edital.codigo && (
+          <>
+            <h3 className="mt-4 text-3xl font-bold tracking-tight text-[#2C382D] mb-3">{edital.codigo}</h3>
+            <h3 className="mt-0.5 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
+          </>
+        )}
+        {!edital.codigo && (
+          <h3 className="mt-4 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
+        )}
         <p className="mt-2 text-xs leading-relaxed text-gray-500 line-clamp-3">
           {edital.resumo || "—"}
         </p>

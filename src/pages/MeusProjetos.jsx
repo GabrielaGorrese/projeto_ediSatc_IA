@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import { FolderIcon, ChevronRightIcon } from "@heroicons/react/24/solid";
-import { ExclamationCircleIcon } from "@heroicons/react/24/outline";
+import AvisoVazio from "../components/AvisoVazio.jsx";
 import { apiFetch } from "../api/client.js";
 
 export default function MeusProjetos() {
@@ -44,8 +44,7 @@ export default function MeusProjetos() {
                             <p className="col-span-2 text-center text-xs text-gray-400">Carregando...</p>
                         ) : comoSolicitante.length === 0 ? (
                             <>
-                                <ExclamationCircleIcon className="col-span-2 stroke-1 mx-auto size-9 text-gray-400" />
-                                <p className="col-span-2 text-center text-xs text-gray-400 mb-6">Nenhum projeto encontrado.</p>
+                                <AvisoVazio mensagem="Nenhum projeto encontrado." />
                             </>
                         ) : (
                             comoSolicitante.map((p) => (
@@ -81,8 +80,7 @@ export default function MeusProjetos() {
                             <p className="col-span-2 text-center text-xs text-gray-400">Carregando...</p>
                         ) : comoMembro.length === 0 ? (
                             <>
-                                <ExclamationCircleIcon className="col-span-2 stroke-1 mx-auto size-9 text-gray-400" />
-                                <p className="col-span-2 text-center text-xs text-gray-400 mb-6">Nenhum projeto encontrado.</p>
+                                <AvisoVazio mensagem="Nenhum projeto encontrado." />
                             </>
                         ) : (
                             comoMembro.map((p) => (

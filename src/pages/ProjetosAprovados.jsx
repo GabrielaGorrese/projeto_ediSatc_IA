@@ -5,7 +5,8 @@ import EditalCardLista, { parseData, statusEdital } from "../components/EditalCa
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
-import { CheckCircleIcon, XCircleIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
+import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import AvisoVazio from "../components/AvisoVazio.jsx";
 
 const POR_PAGINA = 9;
 
@@ -245,8 +246,7 @@ export default function ProjetosAprovados() {
           <p className="mt-10 text-center text-gray-500">Carregando projetos...</p>
         ) : editaisFiltrados.length === 0 ? (
           <>
-            <ExclamationCircleIcon className="mx-auto mt-12 h-12 w-12 text-gray-300" />
-            <p className="mt-2 text-center text-gray-400">Nenhum projeto aprovado encontrado.</p>
+            <AvisoVazio mensagem="Nenhum projeto aprovado encontrado." />
           </>
         ) : (
           <>

@@ -64,13 +64,13 @@ def inserir_edital(conn, edital, resumo):
 
     sql = """
         INSERT INTO editais(
-            titulo, organizacao, prazo_inicial, prazo_final, pagina_link, edital_link,
+            titulo, codigo, organizacao, prazo_inicial, prazo_final, pagina_link, edital_link,
             resumo, objetivo_principal, area_atuacao, pesquisadores_necessarios,
             custos, bolsas, financiamento, elegibilidade, requisitos,
             desclassificacao, submissao, resumo_prazos, tags,
             resumo_completo, data_resumo
         ) VALUES(
-            %(titulo)s, %(organizacao)s, %(prazo_inicial)s, %(prazo_final)s,
+            %(titulo)s, %(codigo)s, %(organizacao)s, %(prazo_inicial)s, %(prazo_final)s,
             %(pagina_link)s, %(edital_link)s,
             %(resumo)s, %(objetivo)s, %(area)s, %(pesquisadores)s,
             %(custos)s, %(bolsas)s, %(financiamento)s, %(elegibilidade)s, %(requisitos)s,
@@ -82,6 +82,7 @@ def inserir_edital(conn, edital, resumo):
     """
     params = {
         "titulo": edital["titulo"],
+        "codigo": edital["codigo"],
         "organizacao": edital["organizacao"],
         "prazo_inicial": prazo_inicial,
         "prazo_final": prazo_final,
@@ -145,6 +146,7 @@ def buscar_edital(conn, edital_id):
 
 def deletar_edital(conn, edital_id):
     with conn.cursor() as cur:
+        cur.execute("DELETE FROM projetos WHERE edital_id = %s", (edital_id,))
         cur.execute("DELETE FROM editais WHERE id = %s RETURNING id", (edital_id,))
         linha = cur.fetchone()
     conn.commit()
@@ -258,10 +260,11 @@ def listar_meus_projetos(conn, usuario_id):
         # projetos onde o usuário é o solicitante
         cur.execute(
             """
-            SELECT id, nome, criado_em, status
-            FROM projetos
-            WHERE solicitante_id = %s
-            ORDER BY criado_em DESC
+            SELECT p.id, p.nome, p.criado_em, p.status, e.codigo AS edital_codigo
+            FROM projetos p
+            LEFT JOIN editais e ON e.id = p.edital_id
+            WHERE p.solicitante_id = %s
+            ORDER BY p.criado_em DESC
             """,
             (usuario_id,),
         )
@@ -270,9 +273,10 @@ def listar_meus_projetos(conn, usuario_id):
         # projetos onde o usuário é membro (mas não o solicitante)
         cur.execute(
             """
-            SELECT p.id, p.nome, p.criado_em, p.status
+            SELECT p.id, p.nome, p.criado_em, p.status, e.codigo AS edital_codigo
             FROM projetos p
             INNER JOIN projeto_membros pm ON pm.projeto_id = p.id
+            LEFT JOIN editais e ON e.id = p.edital_id
             WHERE pm.usuario_id = %s AND p.solicitante_id != %s
             ORDER BY p.criado_em DESC
             """,

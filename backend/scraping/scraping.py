@@ -99,6 +99,10 @@ def scrapingFAPESC(editaisCadastrados):
                 # coleta titulo
                 titulo = driver.find_element(By.TAG_NAME, "h1").text
 
+                # acha código do edital no título (ex: 01/2023)
+                codigoSearch = re.search(r'\d{1,3}/\d{3,4}', titulo)
+                codigo = codigoSearch.group(0) if codigoSearch else None
+
                 for edital in editaisCadastrados:
                     # busca duplicatas
                     if edital["editalLink"] == linkEdital and edital["titulo"].casefold() == titulo.casefold():
@@ -127,7 +131,8 @@ def scrapingFAPESC(editaisCadastrados):
                     "prazo_inicial": prazoInicial,
                     "prazo_final": prazoFinal,
                     "pagina_link": url,
-                    "edital_link": linkEdital
+                    "edital_link": linkEdital,
+                    "codigo": codigo
                 }
 
                 print("Edital encontrado com sucesso!")

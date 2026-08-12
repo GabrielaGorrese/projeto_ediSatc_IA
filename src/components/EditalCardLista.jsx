@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import {
   FolderIcon,
@@ -9,7 +9,9 @@ import {
   CheckCircleIcon,
   FolderArrowDownIcon,
   ArchiveBoxIcon,
-  CalendarIcon
+  CalendarIcon,
+  EyeIcon,
+  FolderPlusIcon
 } from "@heroicons/react/24/solid";
 import { apiFetch, API_URL } from "../api/client.js";
 import ConfirmacaoModal from "./ConfirmacaoModal"
@@ -243,6 +245,7 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
 }
 
 export default function EditalCardLista({ edital, novo = false, projetos = [], onAprovarProjeto, onArquivarProjeto, onSucessoProjeto }) {
+  const navigate = useNavigate();
   const status = statusEdital(edital.prazo_final);
   const [modalAberto, setModalAberto] = useState(false);
   const isarquivado = edital.isarquivado || status === "Vencido";
@@ -254,6 +257,88 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
     []
   );
   const isGerente = usuario?.cargo === "GERENTE";
+
+  const [menuAberto, setMenuAberto] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    function handleClickFora(event) {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMenuAberto(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickFora);
+    return () => document.removeEventListener("mousedown", handleClickFora);
+  }, []);
+
+  async function handleArquivar(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto(false);
+
+    if (arquivando) return;
+    setArquivando(true);
+
+    try {
+      await apiFetch(`/editais/${edital.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isarquivado: true }),
+      });
+      onArquivado?.(edital.id);
+    } catch (err) {
+      console.error("Erro ao arquivar edital:", err);
+      alert("Não foi possível arquivar o edital. Tente novamente.");
+    } finally {
+      setArquivando(false);
+    }
+  }
+
+  function handleDeletar(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto(false);
+
+    if (arquivando) return;
+    setModalDeletarAberto(true);
+  }
+
+  async function confirmarDelecao() {
+    setModalDeletarAberto(false);
+    setArquivando(true);
+
+    try {
+      await apiFetch(`/editais/${edital.id}`, {
+        method: "DELETE",
+      });
+      onArquivado?.(edital.id);
+    } catch (err) {
+      console.error("Erro ao deletar edital:", err);
+      alert("Não foi possível deletar o edital. Tente novamente.");
+    } finally {
+      setArquivando(false);
+    }
+  }
+
+  function handleAbrirMenu(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto((prev) => !prev);
+  }
+
+  function handleAcessarDetalhes(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto(false);
+    navigate(`/editais/${edital.id}`);
+  }
+
+  function handleEnviarProjeto(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto(false);
+    navigate(`/editais/${edital.id}/cadastrar-projeto`);
+  }
 
   return (
     <div>
@@ -275,10 +360,75 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
                 Novo
               </span>
             )}
+            <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              aria-label="Mais opções"
+              onClick={handleAbrirMenu}
+              className="rounded-full p-1 transition hover:bg-gray-100"
+            >
+              <EllipsisVerticalIcon className="h-5 w-5 text-gray-400" />
+            </button>
+
+            {menuAberto && (
+              <div className="absolute right-0 top-full mt-2 z-50 min-w-[210px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+                <button
+                  type="button"
+                  onClick={handleAcessarDetalhes}
+                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
+                >
+                  <EyeIcon className="text-[#414f42] mr-2 inline size-4" />
+                  Acessar detalhes
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleEnviarProjeto}
+                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
+                >
+                  <FolderPlusIcon className="text-[#414f42] mr-2 inline size-4" />
+                  Cadastrar projeto
+                </button>
+
+                {isGerente && <div className="my-1 h-px bg-gray-200" />}
+
+                {isGerente && !isarquivado && (
+                  <button
+                    type="button"
+                    onClick={handleArquivar}
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
+                  >
+                    <ArchiveBoxIcon className="text-[#414f42] mr-2 inline size-4" />
+                    {arquivando ? "Arquivando..." : "Arquivar"}
+                  </button>
+                )}
+
+                {isGerente && (
+                  <button
+                    type="button"
+                    onClick={handleDeletar}
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#c43114] hover:bg-[#c43114]/10"
+                  >
+                    <TrashIcon className="text-[#c43114] mr-2 inline size-4" />
+                    {arquivando ? "Deletando..." : "Deletar"}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+            
           </div>
 
-          <h3 className="mt-4 font-bold leading-snug text-[#2C382D]">{edital.titulo}</h3>
-          <span className="flex items-center mt-1.5 gap-1.5 text-xs text-gray-500">
+          {edital.codigo && (
+            <>
+              <h3 className="mt-4 text-3xl font-bold tracking-tight text-[#2C382D] mb-3">{edital.codigo}</h3>
+              <h3 className="mt-0.5 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
+            </>
+          )}
+          {!edital.codigo && (
+            <h3 className="mt-4 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
+          )}
+          <span className="flex items-center mt-3 gap-1.5 text-xs text-gray-500">
             <CalendarIcon className="h-3.5 w-3.5" />
             {formatarData(edital.prazo_final)}
           </span>

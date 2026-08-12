@@ -28,7 +28,7 @@ const SECOES = [
     titulo: "Projetos",
     icon: FolderIcon,
     itens: [
-      { label: "Meus projetos", to: "/meus-projetos", icon: FolderIcon },
+      // { label: "Meus projetos", to: "/meus-projetos", icon: FolderIcon },
       { label: "Projetos pendentes", to: "/projetos-pendentes", icon: ClockIcon },
       { label: "Projetos aprovados", to: "/projetos-aprovados", icon: CheckCircleIcon },
       { label: "Projetos arquivados", to: "/projetos-arquivados", icon: InboxIcon },

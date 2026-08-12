@@ -4,7 +4,8 @@ import { apiFetch } from "../api/client.js";
 import EditalCard, { parseData, statusEdital, CategoriaTag } from "../components/EditalCard.jsx";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { CheckCircleIcon, XCircleIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
+import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import AvisoVazio from "../components/AvisoVazio.jsx";
 
 
 const BG_GRADIENT =
@@ -313,8 +314,7 @@ const editaisFiltrados = useMemo(() => {
           <p className="mt-10 text-center text-gray-500">Carregando editais...</p>
         ) : editaisFiltrados.length === 0 ? (
           <>
-            <ExclamationCircleIcon className="stroke-1 mx-auto mt-12 h-12 w-12 text-gray-400" />
-            <p className="mt-2 text-center text-gray-400">Nenhum edital arquivado encontrado.</p>
+          <AvisoVazio mensagem="Nenhum edital arquivado encontrado." />
           </>
         ) : (
           <>
