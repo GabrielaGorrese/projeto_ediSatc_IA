@@ -129,7 +129,7 @@ export default function EditalDetalhePage() {
         {edital && (
           <>
             <header className="mt-8">
-              <h1 className="text-2xl font-bold uppercase leading-snug text-[#313B31] sm:text-[28px]">
+              <h1 className="text-3xl font-bold tracking-tight uppercase leading-snug text-[#2C382D]">
                 {edital.titulo}
               </h1>
               {edital.organizacao && (

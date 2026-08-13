@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { apiFetch, API_URL } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { UserCircleIcon, FolderIcon, UserIcon, PaperClipIcon } from "@heroicons/react/24/solid";
+import { UserCircleIcon, FolderIcon, UserIcon, PaperClipIcon, CurrencyDollarIcon, CalendarDaysIcon } from "@heroicons/react/24/solid";
 
 function formatarTamanho(bytes) {
   if (bytes == null) return "";
@@ -15,11 +15,14 @@ function formatarTamanho(bytes) {
 export default function ProjetoDetalhePage() {
   const { id } = useParams();
 
+  const [processando, setProcessando] = useState(false);
+
   const [projeto, setProjeto] = useState(null);
   const [nomeUsuario, setNomeUsuario] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
 
+  const [codigoEdital, setCodigoEdital] = useState("");
   const [tituloEdital, setTituloEdital] = useState("");
   const [membros, setMembros] = useState([]);
   const [arquivos, setArquivos] = useState([]);
@@ -29,6 +32,42 @@ export default function ProjetoDetalhePage() {
     []
   );
   const isGerente = usuario?.cargo === "GERENTE";
+
+  async function handleAprovar() {
+    if (processando) return;
+    setProcessando(true);
+    try {
+      await apiFetch(`/projetos/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "aprovado" }),
+      });
+      setProjeto((prev) => ({ ...prev, status: "aprovado" }));
+    } catch (err) {
+      console.error("Erro ao aprovar projeto:", err);
+      alert("Não foi possível aprovar o projeto. Tente novamente.");
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  async function handleArquivar() {
+    if (processando) return;
+    setProcessando(true);
+    try {
+      await apiFetch(`/projetos/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "arquivado" }),
+      });
+      setProjeto((prev) => ({ ...prev, status: "arquivado" }));
+    } catch (err) {
+      console.error("Erro ao arquivar projeto:", err);
+      alert("Não foi possível arquivar o projeto. Tente novamente.");
+    } finally {
+      setProcessando(false);
+    }
+  }
 
   useEffect(() => {
     async function carregar() {
@@ -42,6 +81,7 @@ export default function ProjetoDetalhePage() {
         if (dadosProjeto.edital_id) {
           const edital = await apiFetch(`/editais/${dadosProjeto.edital_id}`);
           setTituloEdital(edital?.titulo || "—");
+          setCodigoEdital(edital?.codigo || "—");
         }
 
         const [membrosData, arquivosData] = await Promise.all([
@@ -75,98 +115,75 @@ export default function ProjetoDetalhePage() {
           <p className="mt-10 text-center text-gray-500">Projeto não encontrado.</p>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 className="text-2xl font-bold text-[#2C382D] max-w-4xl">{projeto.nome}</h2>
-
-              <div className="flex gap-3">
-                  {isGerente && projeto.status === "pendente" && (
-                    <>
-                    <button
-                      type="button"
-                      className="rounded-md bg-[#348953] px-6 py-1 text-sm font-semibold text-white transition hover:bg-[#2c7345]"
-                    >
-                      ACEITAR
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-md border border-red-600 bg-white px-6 py-1 text-sm font-semibold text-red-600 transition hover:bg-red-50"
-                    >
-                      ARQUIVAR
-                    </button>
-                    </>
-                  )}
-
-                  {isGerente && projeto.status === "aprovado" && (
-                    <>
-                    <button
-                      type="button"
-                      className="rounded-md border border-red-600 bg-white px-6 py-1 text-sm font-semibold text-red-600 transition hover:bg-red-50"
-                    >
-                      ARQUIVAR
-                    </button>
-                    </>
-                )}
-              </div>
-            </div>
 
             {tituloEdital && (
-                <div>
-                  <p className="mt-4 mb-8 text-sm text-gray-600 max-w-2xl">{tituloEdital}</p>
+              <>
+                <div className="flex items-center gap-4 mt-4 mb-8">
+                  <p className="text-4xl font-bold tracking-tight text-[#2C382D] max-w-2xl line-clamp-2">N° {codigoEdital}</p>
+                  <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
+                  <p className="text-sm text-gray-600 max-w-2xl line-clamp-2">{tituloEdital}</p>
                 </div>
-              )}
+                <div className="mt-8 border-t border-borda" />
+              </>
+            )}
 
-            <div className="mt-12 flex flex-col gap-6">
+            <h2 className="text-3xl mt-8 font-bold tracking-tight text-[#2C382D] mb-3">{projeto.nome}</h2>
+
+            <div className="mt-6 flex flex-col gap-8">
 
               {projeto.descricao && (
                 <div>
-                  <p className="text-sm font-semibold text-[#2C382D]">Descrição</p>
-                  <p className="mt-1 text-sm text-gray-600 text-justify">{projeto.descricao}</p>
+                  <p className="text-sm max-w-5xl text-gray-600 text-justify">{projeto.descricao}</p>
                 </div>
               )}
 
-              <div className="flex flex-col gap-4 sm:flex-row sm:gap-8 border-t border-borda pt-6">
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
+                  {projeto.coordenador && (
+                    <div className="flex items-center rounded-md border border-borda bg-cinza px-2 py-5">
+                      <UserIcon className="mx-6 h-8 w-8 text-[#B1B1B1]" />
+                      <div>
+                        <p className="text-sm text-gray-500">Coordenador</p>
+                        <p className="-mt-1 text-xl font-bold text-[#313B31]">{projeto.coordenador}</p>
+                      </div>
+                    </div>
+                  )}
 
-                {projeto.coordenador && (
-                  <div className="w-48">
-                    <p className="text-sm font-semibold text-[#2C382D]">Coordenador</p>
-                    <p className="mt-1 text-sm text-gray-600">{projeto.coordenador}</p>
-                  </div>
-                )}
+                  {projeto.valor && (
+                    <div className="flex items-center rounded-md border border-borda bg-cinza px-2 py-5">
+                      <CurrencyDollarIcon className="mx-6 h-9 w-9 text-[#B1B1B1]" />
+                      <div>
+                        <p className="text-sm text-gray-500">Valor</p>
+                        <p className="-mt-1 text-xl font-bold text-[#313B31]">R$ {projeto.valor.toFixed(2).replace(".", ",")}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-                <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
+                <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
+                  {projeto.previsao_inicio && (
+                    <div className="flex items-center rounded-md border border-borda bg-cinza px-2 py-5">
+                      <CalendarDaysIcon className="mx-6 h-8 w-8 text-[#B1B1B1]" />
+                      <div>
+                        <p className="text-sm text-gray-500">Previsão de Início</p>
+                        <p className="-mt-1 text-xl font-bold text-[#313B31]">{projeto.previsao_inicio}</p>
+                      </div>
+                    </div>
+                  )}
 
-                {projeto.valor && (
-                  <div className="w-48">
-                    <p className="text-sm font-semibold text-[#2C382D]">Valor</p>
-                    <p className="mt-1 text-sm text-gray-600">
-                      R$ {projeto.valor.toFixed(2).replace(".", ",")}
-                    </p>
-                  </div>
-                )}
+                  {projeto.previsao_termino && (
+                    <div className="flex items-center rounded-md border border-borda bg-cinza px-2 py-5">
+                      <CalendarDaysIcon className="mx-6 h-8 w-8 text-[#B1B1B1]" />
+                      <div>
+                        <p className="text-sm text-gray-500">Previsão de Término</p>
+                        <p className="-mt-1 text-xl font-bold text-[#313B31]">{projeto.previsao_termino}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
               </div>
 
-              <div className="flex flex-col gap-4 sm:flex-row sm:gap-8">
-
-                {projeto.previsao_inicio && (
-                  <div className="w-48">
-                    <p className="text-sm font-semibold text-[#2C382D]">Previsão de Início</p>
-                    <p className="mt-1 text-sm text-gray-600">{projeto.previsao_inicio}</p>
-                  </div>
-                )}
-
-                <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
-
-                {projeto.previsao_termino && (
-                  <div className="w-48">
-                    <p className="text-sm font-semibold text-[#2C382D]">Previsão de Término</p>
-                    <p className="mt-1 text-sm text-gray-600">{projeto.previsao_termino}</p>
-                  </div>
-                )}
-
-              </div>
-
-              {/* Equipe executora e Arquivos, lado a lado, igual ao layout de CadastrarProjeto */}
               <div className="flex flex-col gap-4 border-t border-borda pt-6 md:flex-row md:gap-8">
 
                 <div className="flex-1">
@@ -233,11 +250,36 @@ export default function ProjetoDetalhePage() {
 
               </div>
 
-              <div className="flex items-center gap-2 border-t pt-6 border-borda pt-4">
+              <div className="flex items-center justify-between gap-2 border-t border-borda pt-6">
                 <span className="text-sm text-gray-700">
-                    Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante_nome || "—"}</span>
+                  Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante_nome || "—"}</span>
                 </span>
-            </div>
+
+                {isGerente && (
+                  <div className="flex items-center gap-2">
+                    {projeto.status !== "arquivado" && (
+                      <button
+                        type="button"
+                        onClick={handleArquivar}
+                        disabled={processando}
+                        className="rounded-md border border-borda bg-white px-4 py-2 text-sm font-semibold text-[#c43114] hover:bg-[#c43114]/10 disabled:opacity-50"
+                      >
+                        {processando ? "Arquivando..." : "Arquivar"}
+                      </button>
+                    )}
+                    {projeto.status === "pendente" && (
+                      <button
+                        type="button"
+                        onClick={handleAprovar}
+                        disabled={processando}
+                        className="rounded-md bg-[#348953] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2c7546] disabled:opacity-50"
+                      >
+                        {processando ? "Aprovando..." : "Aprovar"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}

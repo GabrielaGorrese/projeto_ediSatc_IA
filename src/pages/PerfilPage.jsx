@@ -17,14 +17,8 @@ const STATUS_ESTILO = {
   pendente: "border-amber-200 bg-amber-50 text-amber-800",
 };
 
-const STATUS_BARRA = {
-  aprovado: "bg-[#348953]",
-  pendente: "bg-amber-400",
-};
-
 function ProjetoCard({ projeto }) {
   const estiloStatus = STATUS_ESTILO[projeto.status] ?? "border-gray-200 bg-gray-50 text-gray-600";
-  const corBarra = STATUS_BARRA[projeto.status] ?? "bg-gray-300";
 
   return (
     <Link
@@ -46,62 +40,6 @@ function ProjetoCard({ projeto }) {
           {projeto.status}
         </span>
       </div>
-      <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              aria-label="Mais opções"
-              onClick={handleAbrirMenu}
-              className="rounded-full p-1 transition hover:bg-gray-100"
-            >
-              <EllipsisVerticalIcon className="h-5 w-5 text-gray-400" />
-            </button>
-
-            {menuAberto && (
-              <div className="absolute right-0 top-full mt-2 z-50 min-w-[210px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
-                <button
-                  type="button"
-                  onClick={handleAcessarDetalhes}
-                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
-                >
-                  <EyeIcon className="text-[#414f42] mr-2 inline size-4" />
-                  Acessar detalhes
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleEnviarProjeto}
-                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
-                >
-                  <FolderPlusIcon className="text-[#414f42] mr-2 inline size-4" />
-                  Cadastrar projeto
-                </button>
-
-                {isGerente && <div className="my-1 h-px bg-gray-200" />}
-
-                {isGerente && !isarquivado && (
-                  <button
-                    type="button"
-                    onClick={handleArquivar}
-                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
-                  >
-                    <ArchiveBoxIcon className="text-[#414f42] mr-2 inline size-4" />
-                    {arquivando ? "Arquivando..." : "Arquivar"}
-                  </button>
-                )}
-
-                {isGerente && (
-                  <button
-                    type="button"
-                    onClick={handleDeletar}
-                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#c43114] hover:bg-[#c43114]/10"
-                  >
-                    <TrashIcon className="text-[#c43114] mr-2 inline size-4" />
-                    {arquivando ? "Deletando..." : "Deletar"}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
     </Link>
   );
 }

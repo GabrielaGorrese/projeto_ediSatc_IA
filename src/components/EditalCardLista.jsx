@@ -11,10 +11,16 @@ import {
   ArchiveBoxIcon,
   CalendarIcon,
   EyeIcon,
-  FolderPlusIcon
+  FolderPlusIcon,
+  TrashIcon
 } from "@heroicons/react/24/solid";
 import { apiFetch, API_URL } from "../api/client.js";
 import ConfirmacaoModal from "./ConfirmacaoModal"
+
+const STATUS_ESTILO = {
+  aprovado: "border-green-200 bg-green-50 text-green-800",
+  pendente: "border-amber-200 bg-amber-50 text-amber-800",
+};
 
 function parseData(valor) {
   if (!valor || valor === "--") return null;
@@ -73,6 +79,8 @@ function CategoriaTag({ children }) {
   );
 }
 
+
+
 function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
   const [menuAberto, setMenuAberto] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -80,6 +88,7 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
   const menuRef = useRef(null);
   const botaoRef = useRef(null);
 
+  const estiloStatus = STATUS_ESTILO[projeto.status] ?? "border-gray-200 bg-gray-50 text-gray-600";
 
   useEffect(() => {
     function handleClickFora(event) {
@@ -172,7 +181,7 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
       <span className="flex items-center w-86 gap-2 min-w-0">
         <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
         <span className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">{projeto.nome}</p>
+          <p className="line-clamp-2 w-full   text-sm font-semibold text-[#2C382D]">{projeto.nome}</p>
           <p className="text-xs text-gray-500">
             {new Date(projeto.criado_em).toLocaleDateString("pt-BR")}
           </p>
@@ -180,7 +189,11 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
       </span>
 
       <span className="flex w-56 items-center justify-end gap-2">
-        <p className="text-xs text-gray-500">{projeto.solicitante}</p>
+        <span
+          className={`mr-1 inline-block w-fit rounded-md border px-2 py-0.5 text-[11px] font-medium ${estiloStatus}`}
+        >
+          <p className="capitalize">{projeto.status}</p>
+        </span>
         <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
           <img
               src={`${API_URL}/usuarios/${projeto.solicitante_id}/foto`}
@@ -251,6 +264,7 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
   const isarquivado = edital.isarquivado || status === "Vencido";
   const dias = diasRestantes(edital.prazo_final);
   const cor = corUrgencia(dias, isarquivado);
+  const [arquivando, setArquivando] = useState(false);
 
   const usuario = useMemo(
     () => JSON.parse(localStorage.getItem("usuario") || "{}"),
@@ -421,7 +435,7 @@ export default function EditalCardLista({ edital, novo = false, projetos = [], o
 
           {edital.codigo && (
             <>
-              <h3 className="mt-4 text-3xl font-bold tracking-tight text-[#2C382D] mb-3">{edital.codigo}</h3>
+              <h3 className="mt-4 text-3xl font-bold tracking-tight text-[#2C382D] mb-3">N° {edital.codigo}</h3>
               <h3 className="mt-0.5 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
             </>
           )}

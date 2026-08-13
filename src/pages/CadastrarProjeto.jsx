@@ -172,24 +172,24 @@ export default function CadastrarProjeto() {
         <SideBar className="h-full flex-shrink-0" />
         <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
             <Header modo="voltar" />
-
-            <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-3xl font-bold tracking-tight text-[#2C382D] mb-3">Cadastrar projeto</h2>
-            </div>
-
-            {carregando && (
-            <p className="mt-12 text-center text-gray-500">Carregando edital...</p>
-            )}
-
-            {erro && <p className="mt-12 text-center text-red-600">{erro}</p>}
-
             {edital && (
             <>
-                <p className="mt-1 text-sm text-gray-600 max-w-2xl">
-                    {edital.titulo}
-                </p>
+                {carregando && (
+                <p className="mt-12 text-center text-gray-500">Carregando edital...</p>
+                )}
+
+                {erro && <p className="mt-12 text-center text-red-600">{erro}</p>}
+
+                <div className="flex items-center gap-4 mt-4 mb-8">
+                  <p className="text-4xl font-bold tracking-tight text-[#2C382D] max-w-2xl line-clamp-2">N° {edital.codigo}</p>
+                  <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
+                  <p className="text-sm text-gray-600 max-w-2xl line-clamp-2">{edital.titulo}</p>
+                </div>
                 <div className="mt-8 border-t border-borda" />
-                    <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+
+                    <h2 className="text-3xl mt-8 font-bold tracking-tight text-[#2C382D] mb-3">Cadastrar projeto</h2>
+
+                    <form onSubmit={handleSubmit} className="mt-6 space-y-5">
 
                         <div>
                             <label className="block text-sm font-semibold text-[#2C382D]">
