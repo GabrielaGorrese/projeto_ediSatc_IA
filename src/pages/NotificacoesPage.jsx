@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import { apiFetch } from "../api/client.js";
-import { BellIcon, CheckCircleIcon } from "@heroicons/react/24/solid";
+import { BellIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/solid";
 import { EnvelopeIcon } from "@heroicons/react/24/outline";
 
 export default function NotificacoesPage() {
@@ -43,13 +44,24 @@ export default function NotificacoesPage() {
         carregar();
     }, [usuario?.id]);
 
-    function MensagemComNegrito({ texto }) {
+    function MensagemComNegrito({ texto, projetoId }) {
         const partes = texto.split(/(\*\*.*?\*\*)/g);
         return (
             <>
                 {partes.map((parte, i) =>
                     parte.startsWith("**") && parte.endsWith("**") ? (
-                        <strong key={i}>{parte.slice(2, -2)}</strong>
+                        projetoId ? (
+                            <Link
+                                key={i}
+                                to={`/projetos/${projetoId}`}
+                                className="font-semibold text-[#348953] hover:underline"
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                {parte.slice(2, -2)}
+                            </Link>
+                        ) : (
+                            <strong key={i}>{parte.slice(2, -2)}</strong>
+                        )
                     ) : (
                         <span key={i}>{parte}</span>
                     )
@@ -107,19 +119,29 @@ export default function NotificacoesPage() {
                                     key={n.id}
                                     className={
                                         "flex items-center gap-2 rounded-md border border-borda px-4 py-3 text-sm " +
-                                        (n.lida ? "text-gray-500" : "bg-[#348953]/5 font-medium text-[#2C382D]")
+                                        (n.lida ? "bg-cinza text-gray-500" : "font-medium text-[#2C382D]")
                                     }
                                 >
-                                    <BellIcon className="h-6 w-6 shrink-0 text-gray-400" />
-                                    <span className="flex-1"><MensagemComNegrito texto={n.mensagem} /></span>
+                                    <BellIcon className={
+                                                   "pt-0.5 mr-1 h-5 w-5 shrink-0 " +
+                                                   (n.lida ? "text-gray-400" : "text-[#348953]")
+                                                } />
+                                    <span className="flex-1"><MensagemComNegrito texto={n.mensagem} projetoId={n.projeto_id} /></span>
                                     <span className="text-xs text-gray-400">{formatarDataBR(n.criado_em)}</span>
-                                    <CheckCircleIcon
-                                        onClick={() => marcarComoLida(n)}
-                                        className={
-                                            "h-7 w-7 shrink-0 cursor-pointer " +
-                                            (n.lida ? "text-[#348953]" : "text-gray-400 hover:text-[#348953]")
-                                        }
-                                    />
+                                    <span className="w-4 ml-2 mr-1 flex items-center justify-center">
+                                        {!n.lida ? (
+                                            <CheckCircleIcon
+                                                onClick={() => marcarComoLida(n)}
+                                                className="h-6 w-6 shrink-0 cursor-pointer text-[#348953]"
+                                            />
+                                        ) : (
+                                            <XMarkIcon
+                                                onClick={() => marcarComoLida(n)}
+                                                className="h-5 w-5 shrink-0 cursor-pointer text-gray-400 hover:text-gray-400/80"
+                                            />
+                                        )}
+                                    </span>
+                                    
                                 </li>
                             ))}
                         </ul>

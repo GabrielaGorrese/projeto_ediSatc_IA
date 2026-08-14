@@ -2,7 +2,7 @@ import { apiFetch } from "../api/client.js";
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, ArchiveBoxIcon, TrashIcon, CalendarIcon } from "@heroicons/react/24/solid";
+import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, ArchiveBoxIcon, TrashIcon, CalendarIcon, ArrowUturnLeftIcon } from "@heroicons/react/24/solid";
 import PerguntaModal from "./PerguntaModal";
 
 function parseData(valor) {
@@ -62,7 +62,7 @@ function CategoriaTag({ children }) {
   );
 }
 
-export default function EditalCard({ edital, novo = false, modo = "completo", onArquivado }) {
+export default function EditalCard({ edital, novo = false, modo = "completo", onArquivado, onDesarquivado }) {
   const navigate = useNavigate();
   const status = statusEdital(edital.prazo_final);
   const isarquivado = modo === "arquivado" || edital.isarquivado || status === "Vencido";
@@ -70,6 +70,8 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
   const cor = corUrgencia(dias, isarquivado);
   const [arquivando, setArquivando] = useState(false);
   const [modalDeletarAberto, setModalDeletarAberto] = useState(false);
+  const [modalArquivarAberto, setModalArquivarAberto] = useState(false);
+  const [modalDesarquivarAberto, setModalDesarquivarAberto] = useState(false);
 
   const usuario = useMemo(
     () => JSON.parse(localStorage.getItem("usuario") || "{}"),
@@ -90,12 +92,22 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
     return () => document.removeEventListener("mousedown", handleClickFora);
   }, []);
 
+  // =======================================
+  //                ARQUIVAR
+  // =======================================
+
   async function handleArquivar(event) {
     event.preventDefault();
     event.stopPropagation();
     setMenuAberto(false);
 
     if (arquivando) return;
+    setModalArquivarAberto(true);
+  }
+
+  
+  async function confirmarArquivamento() {
+    setModalArquivarAberto(false);
     setArquivando(true);
 
     try {
@@ -112,6 +124,43 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
       setArquivando(false);
     }
   }
+
+  // =======================================
+  //               DESARQUIVAR
+  // =======================================
+
+  async function handleDesarquivar(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto(false);
+
+    if (arquivando) return;
+    setModalDesarquivarAberto(true);
+  }
+
+
+  async function confirmarDesarquivamento() {
+    setModalDesarquivarAberto(false);
+    setArquivando(true);
+
+    try {
+      await apiFetch(`/editais/${edital.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isarquivado: false }),
+      });
+      onDesarquivado?.(edital.id);
+    } catch (err) {
+      console.error("Erro ao desarquivar edital:", err);
+      alert("Não foi possível desarquivar o edital. Tente novamente.");
+    } finally {
+      setArquivando(false);
+    }
+  }
+
+  // =======================================
+  //                DELETAR
+  // =======================================
 
   function handleDeletar(event) {
     event.preventDefault();
@@ -138,6 +187,10 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
       setArquivando(false);
     }
   }
+
+  // =======================================
+  //                OUTROS
+  // =======================================
 
   function handleAbrirMenu(event) {
     event.preventDefault();
@@ -223,6 +276,18 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
                   </button>
                 )}
 
+                {isGerente && isarquivado && (
+                  <button
+                    type="button"
+                    onClick={handleDesarquivar}
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
+                  >
+                    <ArrowUturnLeftIcon className="text-[#414f42] mr-2 inline size-4" />
+                    {arquivando ? "Desarquivando..." : "Desarquivar"}
+                  </button>
+                )}
+
+
                 {isGerente && (
                   <button
                     type="button"
@@ -285,6 +350,28 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
       textoCancelar="Não deletar"
       aoConfirmar={confirmarDelecao}
       aoFechar={() => setModalDeletarAberto(false)}
+    />
+
+    <PerguntaModal
+      aberto={modalArquivarAberto}
+      tipo="confirmacao"
+      titulo="Arquivar edital?"
+      mensagem="Tem certeza que deseja arquivar este edital? Ele não ficará mais visível na lista de editais abertos."
+      textoConfirmar="Arquivar"
+      textoCancelar="Não arquivar"
+      aoConfirmar={confirmarArquivamento}
+      aoFechar={() => setModalArquivarAberto(false)}
+    />
+
+    <PerguntaModal
+      aberto={modalDesarquivarAberto}
+      tipo="confirmacao"
+      titulo="Desarquivar edital?"
+      mensagem="Tem certeza que deseja desarquivar este edital? Ele voltará a ficar visível na lista de editais abertos."
+      textoConfirmar="Desarquivar"
+      textoCancelar="Não desarquivar"
+      aoConfirmar={confirmarDesarquivamento}
+      aoFechar={() => setModalDesarquivarAberto(false)}
     />
     </>
   );

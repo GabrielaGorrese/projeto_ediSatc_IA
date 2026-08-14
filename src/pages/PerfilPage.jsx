@@ -132,12 +132,7 @@ export default function PerfilPage() {
           ) : (
             <>
               <div className="relative mt-6">
-                <div
-                  className="h-32 w-full rounded-lg sm:h-32"
-                  style={{
-                    background: "linear-gradient(135deg, #DCFF7C 0%, #80CC71 40%, #348953 100%)",
-                  }}
-                />
+                <div className="h-32 w-full rounded-lg sm:h-32 bg-gradient-to-r from-[#1B4D3B] to-[#143A2D]" />
 
                 <div className="flex flex-col items-center gap-4 px-4 sm:flex-row sm:items-end sm:px-6">
                   <div className="-mt-16 shrink-0 sm:-mt-20">

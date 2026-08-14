@@ -5,7 +5,6 @@ import EditalCardLista, { parseData, statusEdital } from "../components/EditalCa
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
-import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import AvisoVazio from "../components/AvisoVazio.jsx";
 
 const POR_PAGINA = 9;
@@ -27,14 +26,26 @@ function TrashIcon() {
 function Chevron({ dir = "left" }) {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path d={dir === "left" ? "M12.5 4L7 10l5.5 6" : "M7.5 4L13 10l-5.5 6"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d={dir === "left" ? "M12.5 4L7 10l5.5 6" : "M7.5 4L13 10l-5.5 6"}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 function ChevronUpDown({ dir }) {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path d={dir === "asc" ? "M2 8l4-4 4 4" : "M2 4l4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d={dir === "asc" ? "M2 8l4-4 4 4" : "M2 4l4 4 4-4"}
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -59,9 +70,23 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
   );
 }
 
-export default function ProjetosPendentes() {
+const TITULOS = {
+  pendente: "Projetos pendentes",
+  aprovado: "Projetos aprovados",
+  arquivado: "Projetos arquivados",
+};
+
+const MENSAGENS_VAZIO = {
+  pendente: "Nenhum projeto pendente encontrado.",
+  aprovado: "Nenhum projeto aprovado encontrado.",
+  arquivado: "Nenhum projeto arquivado encontrado.",
+};
+
+export default function Projetos() {
   const location = useLocation();
   const navigate = useNavigate();
+
+  const [modo, setModo] = useState("pendente"); // "pendente" | "aprovado" | "arquivado"
 
   const [editais, setEditais] = useState([]);
   const [projetos, setProjetos] = useState([]);
@@ -74,8 +99,7 @@ export default function ProjetosPendentes() {
 
   const [busca, setBusca] = useState("");
 
-  const [modalAberto, setModalAberto] = useState(false);
-
+  const [modalAberto, setModalAberto] = useState(false); // "Projeto cadastrado!"
   const [modal, setModal] = useState(null); // null | "aprovar" | "arquivar"
 
   // Mostra o popup de confirmação se veio de um cadastro de projeto bem-sucedido
@@ -118,16 +142,22 @@ export default function ProjetosPendentes() {
     );
   }
 
+  function trocarModo(novoModo) {
+    if (novoModo === modo) return;
+    setModo(novoModo);
+    setPagina(1);
+  }
+
   const projetosPorEdital = useMemo(() => {
     const mapa = {};
     projetos
-      .filter((p) => p.status === "pendente")
+      .filter((p) => p.status === modo)
       .forEach((p) => {
         if (!mapa[p.edital_id]) mapa[p.edital_id] = [];
         mapa[p.edital_id].push(p);
       });
     return mapa;
-  }, [projetos]);
+  }, [projetos, modo]);
 
   const editaisComProjeto = useMemo(
     () => editais.filter((e) => (projetosPorEdital[e.id] || []).length > 0),
@@ -203,7 +233,22 @@ export default function ProjetosPendentes() {
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-3xl font-bold tracking-tight text-[#2C382D] mb-3">Projetos pendentes</h2>
+          <div className="flex items-center gap-8 mb-3">
+            {Object.entries(TITULOS).map(([key, titulo]) => (
+              <h2
+                key={key}
+                role="button"
+                tabIndex={0}
+                onClick={() => trocarModo(key)}
+                className={
+                  "text-3xl font-bold tracking-tight transition cursor-pointer select-none " +
+                  (modo === key ? "text-[#2C382D]" : "text-[#2C382D]/40 hover:text-[#2C382D]/60")
+                }
+              >
+                {titulo}
+              </h2>
+            ))}
+          </div>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
@@ -225,20 +270,12 @@ export default function ProjetosPendentes() {
             Organização
           </FiltroBotao>
 
-          <FiltroBotao
-            icon={<SortIcon />}
-            ativo={!!filtroStatus}
-            onClick={ciclarStatus}
-          >
+          <FiltroBotao icon={<SortIcon />} ativo={!!filtroStatus} onClick={ciclarStatus}>
             {filtroStatus ?? "Status"}
           </FiltroBotao>
 
           {temFiltro && (
-            <FiltroBotao
-              icon={<TrashIcon />}
-              onClick={limparFiltros}
-              className="ml-auto"
-            >
+            <FiltroBotao icon={<TrashIcon />} onClick={limparFiltros} className="ml-auto">
               Limpar filtros
             </FiltroBotao>
           )}
@@ -247,9 +284,7 @@ export default function ProjetosPendentes() {
         {carregando ? (
           <p className="mt-10 text-center text-gray-500">Carregando projetos...</p>
         ) : editaisFiltrados.length === 0 ? (
-          <>
-            <AvisoVazio mensagem="Nenhum projeto pendente encontrado." />
-          </>
+          <AvisoVazio mensagem={MENSAGENS_VAZIO[modo]} />
         ) : (
           <>
             <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-2">
@@ -263,18 +298,8 @@ export default function ProjetosPendentes() {
                   onSucessoProjeto={setModal}
                 />
               ))}
-
-               <ConfirmacaoModal
-                  aberto={modal !== null}
-                  titulo={modal === "aprovar" ? "Projeto aprovado!" : "Projeto arquivado!"}
-                  mensagem={
-                    modal === "aprovar"
-                      ? "O projeto foi aprovado com sucesso."
-                      : "O projeto foi arquivado com sucesso."
-                  }
-                  aoFechar={() => setModal(null)}
-                />
             </div>
+
             {totalPaginas > 1 && (
               <div className="mt-10 flex items-center justify-center gap-5">
                 <button
@@ -309,6 +334,17 @@ export default function ProjetosPendentes() {
         titulo="Projeto cadastrado!"
         mensagem="Seu projeto foi enviado com sucesso!"
         aoFechar={() => setModalAberto(false)}
+      />
+
+      <ConfirmacaoModal
+        aberto={modal !== null}
+        titulo={modal === "aprovar" ? "Projeto aprovado!" : "Projeto arquivado!"}
+        mensagem={
+          modal === "aprovar"
+            ? "O projeto foi aprovado com sucesso."
+            : "O projeto foi arquivado com sucesso."
+        }
+        aoFechar={() => setModal(null)}
       />
     </div>
   );

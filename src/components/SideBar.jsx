@@ -10,30 +10,31 @@ import {
   LightBulbIcon,
   PaperClipIcon,
   UserIcon,
-  ArrowsRightLeftIcon
+  ArrowsRightLeftIcon,
 } from "@heroicons/react/24/outline";
 import { EllipsisVerticalIcon, ArrowLeftStartOnRectangleIcon } from "@heroicons/react/24/solid";
 import { API_URL } from "../api/client.js";
 
 const SECOES = [
   {
-    titulo: "Editais",
+    titulo: "Chamadas públicas",
     icon: DocumentTextIcon,
     itens: [
-      { label: "Editais abertos", to: "/editais-abertos", icon: DocumentTextIcon },
-      { label: "Editais arquivados", to: "/editais-arquivados", icon: ArchiveBoxIcon },
+      { label: "Editais", to: "/editais-abertos", icon: DocumentTextIcon },
+      { label: "Projetos", to: "/projetos-pendentes", icon: FolderIcon },
+      // { label: "Editais arquivados", to: "/editais-arquivados", icon: ArchiveBoxIcon },
     ],
   },
-  {
-    titulo: "Projetos",
-    icon: FolderIcon,
-    itens: [
+  //{
+  //  titulo: "Projetos",
+  //  icon: FolderIcon,
+  //  itens: [
       // { label: "Meus projetos", to: "/meus-projetos", icon: FolderIcon },
-      { label: "Projetos pendentes", to: "/projetos-pendentes", icon: ClockIcon },
-      { label: "Projetos aprovados", to: "/projetos-aprovados", icon: CheckCircleIcon },
-      { label: "Projetos arquivados", to: "/projetos-arquivados", icon: InboxIcon },
-    ],
-  },
+      
+  //    { label: "Projetos aprovados", to: "/projetos-aprovados", icon: CheckCircleIcon },
+  //    { label: "Projetos arquivados", to: "/projetos-arquivados", icon: InboxIcon },
+  //  ],
+  //},
   // {
   //   titulo: "Prop. intelectual",
   //   icon: LightBulbIcon,

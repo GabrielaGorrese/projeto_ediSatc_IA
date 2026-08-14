@@ -4,15 +4,9 @@ import { apiFetch } from "../api/client.js";
 import EditalCard, { parseData, statusEdital, CategoriaTag } from "../components/EditalCard.jsx";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import AvisoVazio from "../components/AvisoVazio.jsx";
 
-
-const BG_GRADIENT =
-  "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
-
 const POR_PAGINA = 9;
-
 const FONTES = ["FAPESC"];
 
 function SortIcon() {
@@ -37,33 +31,29 @@ function SearchIcon() {
     </svg>
   );
 }
-function Sparkle() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="#E4A11B" aria-hidden="true">
-      <path d="M12 2l1.6 5.4L19 9l-5.4 1.6L12 16l-1.6-5.4L5 9l5.4-1.6L12 2z" />
-      <path d="M18.5 14l.8 2.5 2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8.8-2.5z" />
-    </svg>
-  );
-}
 function Chevron({ dir = "left" }) {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path d={dir === "left" ? "M12.5 4L7 10l5.5 6" : "M7.5 4L13 10l-5.5 6"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-function UserIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="#7A7A7A" aria-hidden="true">
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
+      <path
+        d={dir === "left" ? "M12.5 4L7 10l5.5 6" : "M7.5 4L13 10l-5.5 6"}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 function ChevronUpDown({ dir }) {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path d={dir === "asc" ? "M2 8l4-4 4 4" : "M2 4l4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d={dir === "asc" ? "M2 8l4-4 4 4" : "M2 4l4 4 4-4"}
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -88,26 +78,10 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
   );
 }
 
-function RecomendadoCard({ id, titulo, tags }) {
-  return (
-    <Link
-      to={`/editais/${id}`}
-      className="relative block overflow-hidden rounded-lg border border-[#B1B1B1] bg-white p-4 pl-6 transition hover:border-[#348953] hover:shadow-md"
-    >
-      <span className="absolute left-0 top-0 h-full w-1.5 bg-[#FFA500]" />
-      <h4 className="font-bold leading-snug text-[#2C382D]">{titulo}</h4>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {tags.filter(Boolean).map((t, i) => (
-          <CategoriaTag key={i}>{t}</CategoriaTag>
-        ))}
-      </div>
-    </Link>
-  );
-}
+export default function Editais() {
+  const [modo, setModo] = useState("aberto"); // "aberto" | "arquivado"
 
-export default function EditaisAbertos() {
   const [editais, setEditais] = useState([]);
-  const [recomendados, setRecomendados] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [pagina, setPagina] = useState(1);
 
@@ -121,36 +95,19 @@ export default function EditaisAbertos() {
 
   const [busca, setBusca] = useState("");
 
-  const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
-  const nomeExibido = usuario.email
-    ? usuario.email.split("@")[0].toUpperCase()
-    : "USUÁRIO";
-
-  const tagParams =
-    Array.isArray(usuario.tag) && usuario.tag.length > 0
-      ? "?" + usuario.tag.map((t) => `tag=${encodeURIComponent(t)}`).join("&")
-      : null;
-
   function carregarEditais() {
-  setCarregando(true);
-  Promise.all([
-    apiFetch("/editais"),
-    tagParams ? apiFetch(`/editais${tagParams}`) : Promise.resolve([]),
-  ])
-    .then(([todos, porTag]) => {
-      console.log("todos:", todos);
-      console.log("porTag:", porTag);
-      setEditais(todos);
-      setRecomendados(porTag.slice(0, 2));
-    })
-    .catch((err) => {
-      console.error("Erro ao carregar editais:", err);
-    })
-    .finally(() => {
-      console.log("finally executado -> setCarregando(false)");
-      setCarregando(false);
-    });
-}
+    setCarregando(true);
+    apiFetch("/editais")
+      .then((todos) => {
+        setEditais(todos);
+      })
+      .catch((err) => {
+        console.error("Erro ao carregar editais:", err);
+      })
+      .finally(() => {
+        setCarregando(false);
+      });
+  }
 
   useEffect(() => {
     carregarEditais();
@@ -172,6 +129,12 @@ export default function EditaisAbertos() {
     }
   }
 
+  function trocarModo(novoModo) {
+    if (novoModo === modo) return;
+    setModo(novoModo);
+    setPagina(1);
+  }
+
   function ciclarOrdem(atual, setter, outroCampoSetter) {
     outroCampoSetter(null);
     setter(atual === null ? "asc" : atual === "asc" ? "desc" : null);
@@ -191,7 +154,7 @@ export default function EditaisAbertos() {
     setFiltroStatus(null);
     setPagina(1);
   }
-  
+
   function isEditalArquivado(edital) {
     return edital.isarquivado || statusEdital(edital.prazo_final) === "Vencido";
   }
@@ -202,41 +165,47 @@ export default function EditaisAbertos() {
     );
   }
 
-const editaisFiltrados = useMemo(() => {
-  let lista = editais.filter((e) => !isEditalArquivado(e));
-
-  if (busca.trim()) {
-    const termo = busca.trim().toLowerCase();
-    lista = lista.filter((e) =>
-      e.titulo?.toLowerCase().includes(termo)
+  function handleEditalDesarquivado(id) {
+    setEditais((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, isarquivado: false } : e))
     );
   }
 
-  if (filtroStatus) {
-    lista = lista.filter((e) => statusEdital(e.prazo_final) === filtroStatus);
-  }
+  const editaisFiltrados = useMemo(() => {
+    let lista = editais.filter((e) =>
+      modo === "arquivado" ? isEditalArquivado(e) : !isEditalArquivado(e)
+    );
 
-  if (ordemPrazo) {
-    lista.sort((a, b) => {
-      const da = parseData(a.prazo_final);
-      const db = parseData(b.prazo_final);
-      if (!da && !db) return 0;
-      if (!da) return 1;
-      if (!db) return -1;
-      return ordemPrazo === "asc" ? da - db : db - da;
-    });
-  } else if (ordemOrg) {
-    lista.sort((a, b) => {
-      const oa = a.organizacao || "";
-      const ob = b.organizacao || "";
-      return ordemOrg === "asc"
-        ? oa.localeCompare(ob, "pt-BR")
-        : ob.localeCompare(oa, "pt-BR");
-    });
-  }
+    if (busca.trim()) {
+      const termo = busca.trim().toLowerCase();
+      lista = lista.filter((e) => e.titulo?.toLowerCase().includes(termo));
+    }
 
-  return lista;
-}, [editais, busca, ordemPrazo, ordemOrg, filtroStatus]);
+    if (filtroStatus) {
+      lista = lista.filter((e) => statusEdital(e.prazo_final) === filtroStatus);
+    }
+
+    if (ordemPrazo) {
+      lista.sort((a, b) => {
+        const da = parseData(a.prazo_final);
+        const db = parseData(b.prazo_final);
+        if (!da && !db) return 0;
+        if (!da) return 1;
+        if (!db) return -1;
+        return ordemPrazo === "asc" ? da - db : db - da;
+      });
+    } else if (ordemOrg) {
+      lista.sort((a, b) => {
+        const oa = a.organizacao || "";
+        const ob = b.organizacao || "";
+        return ordemOrg === "asc"
+          ? oa.localeCompare(ob, "pt-BR")
+          : ob.localeCompare(oa, "pt-BR");
+      });
+    }
+
+    return lista;
+  }, [editais, modo, busca, ordemPrazo, ordemOrg, filtroStatus]);
 
   const idMaisRecente = editais.length
     ? Math.max(...editais.map((e) => e.id))
@@ -251,60 +220,65 @@ const editaisFiltrados = useMemo(() => {
   const temFiltro = ordemPrazo || ordemOrg || filtroStatus;
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: '#fff' }}>
-      <SideBar className="h-full flex-shrink-0"/>
+    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
+      <SideBar className="h-full flex-shrink-0" />
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
-        {/*
-        {recomendados.length > 0 && (
-          <section className="mt-6 rounded-xl border border-[#CCCCCC] bg-[#FCFCFC] p-6">
-            <h2 className="flex items-center gap-2 text-xl font-bold text-[#2C382D]">
-              Para você <Sparkle />
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Editais recomendados com base no seu perfil
-            </p>
-            <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
-              {recomendados.map((r) => (
-                <RecomendadoCard key={r.id} id={r.id} titulo={r.titulo} tags={[r.tag]} />
-              ))}
-            </div>
-          </section>
-        )}
-        <div className="my-8 border-t border-[#CCCCCC]" />
-        */}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-3xl font-bold tracking-tight text-[#2C382D] mb-3">Editais abertos</h2>
-          <div className="flex flex-col items-end gap-1">
-            <div className="flex items-center gap-2">
-              <select
-                value={fonte}
-                onChange={(e) => setFonte(e.target.value)}
-                disabled={buscando}
-                aria-label="Fonte dos editais"
-                className="rounded-md border border-[#D3D3D3] bg-white px-3 py-1 text-sm font-semibold text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30 disabled:opacity-50"
-              >
-                {FONTES.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={buscarNovosEditais}
-                disabled={buscando}
-                className="inline-flex items-center gap-2 rounded-md border border-[#348953] bg-[#348953] px-4 py-1 text-sm font-semibold text-white transition hover:bg-[#2a7044] disabled:opacity-50"
-              >
-                <SearchIcon />
-                {buscando ? "Buscando..." : "Buscar novos editais"}
-              </button>
-            </div>
-            {msgBusca && (
-              <p className="text-xs text-gray-500 max-w-xs text-right">{msgBusca}</p>
-            )}
+          <div className="flex items-center gap-8 mb-3">
+            <h2
+              role="button"
+              tabIndex={0}
+              onClick={() => trocarModo("aberto")}
+              className={
+                "text-3xl font-bold tracking-tight transition cursor-pointer select-none " +
+                (modo === "aberto" ? "text-[#2C382D]" : "text-[#2C382D]/40 hover:text-[#2C382D]/60")
+              }
+            >
+              Editais abertos
+            </h2>
+            <h2
+              role="button"
+              tabIndex={0}
+              onClick={() => trocarModo("arquivado")}
+              className={
+                "text-3xl font-bold tracking-tight transition cursor-pointer select-none " +
+                (modo === "arquivado" ? "text-[#2C382D]" : "text-[#2C382D]/40 hover:text-[#2C382D]/60")
+              }
+            >
+              Editais arquivados
+            </h2>
           </div>
+            <div className="flex flex-col items-end gap-1">
+              <div className="flex items-center gap-2">
+                <select
+                  value={fonte}
+                  onChange={(e) => setFonte(e.target.value)}
+                  disabled={buscando}
+                  aria-label="Fonte dos editais"
+                  className="rounded-md border border-[#D3D3D3] bg-white px-3 py-1 text-sm font-semibold text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30 disabled:opacity-50"
+                >
+                  {FONTES.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={buscarNovosEditais}
+                  disabled={buscando}
+                  className="inline-flex items-center gap-2 rounded-md border border-[#348953] bg-[#348953] px-4 py-1 text-sm font-semibold text-white transition hover:bg-[#2a7044] disabled:opacity-50"
+                >
+                  <SearchIcon />
+                  {buscando ? "Buscando..." : "Buscar novos editais"}
+                </button>
+              </div>
+              {msgBusca && (
+                <p className="text-xs text-gray-500 max-w-xs text-right">{msgBusca}</p>
+              )}
+            </div>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
@@ -326,20 +300,12 @@ const editaisFiltrados = useMemo(() => {
             Organização
           </FiltroBotao>
 
-          <FiltroBotao
-            icon={<SortIcon />}
-            ativo={!!filtroStatus}
-            onClick={ciclarStatus}
-          >
+          <FiltroBotao icon={<SortIcon />} ativo={!!filtroStatus} onClick={ciclarStatus}>
             {filtroStatus ?? "Status"}
           </FiltroBotao>
 
           {temFiltro && (
-            <FiltroBotao
-              icon={<TrashIcon />}
-              onClick={limparFiltros}
-              className="ml-auto"
-            >
+            <FiltroBotao icon={<TrashIcon />} onClick={limparFiltros} className="ml-auto">
               Limpar filtros
             </FiltroBotao>
           )}
@@ -348,9 +314,13 @@ const editaisFiltrados = useMemo(() => {
         {carregando ? (
           <p className="mt-10 text-center text-gray-500">Carregando editais...</p>
         ) : editaisFiltrados.length === 0 ? (
-          <>
-            <AvisoVazio mensagem="Nenhum edital aberto encontrado." />
-          </>
+          <AvisoVazio
+            mensagem={
+              modo === "arquivado"
+                ? "Nenhum edital arquivado encontrado."
+                : "Nenhum edital aberto encontrado."
+            }
+          />
         ) : (
           <>
             <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -358,8 +328,10 @@ const editaisFiltrados = useMemo(() => {
                 <EditalCard
                   key={e.id}
                   edital={e}
-                  novo={e.id === idMaisRecente}
+                  modo={modo}
+                  novo={modo === "aberto" && e.id === idMaisRecente}
                   onArquivado={handleEditalArquivado}
+                  onDesarquivado={handleEditalDesarquivado}
                 />
               ))}
             </div>

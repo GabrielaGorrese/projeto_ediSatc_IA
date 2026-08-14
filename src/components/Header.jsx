@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { MagnifyingGlassIcon, UserIcon, ArrowLeftIcon, FolderPlusIcon } from "@heroicons/react/24/solid";
+import { MagnifyingGlassIcon, UserIcon, ArrowLeftIcon, FolderPlusIcon, CheckIcon } from "@heroicons/react/24/solid";
 import { ChatBubbleBottomCenterTextIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
 import { BellIcon, EnvelopeOpenIcon } from "@heroicons/react/24/outline";
 import { apiFetch, API_URL } from "../api/client.js";
@@ -201,8 +201,9 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
                                     <span className="flex-1 min-w-0"><MensagemComNegrito texto={n.mensagem} /></span>
                                     <button
                                       onClick={() => marcarComoLida(n)}
-                                      className="cursor-pointer inline-flex items-center gap-4 ml-2 px-3 py-1 text-xs rounded-md border border-gray-300 text-gray-500 hover:text-[#348953] hover:border-[#348953] transition-colors whitespace-nowrap shrink-0"
+                                      className="cursor-pointer inline-flex items-center gap-1.5 ml-2 px-2 py-1 text-xs rounded-md border border-gray-300 text-gray-500 hover:text-[#348953] hover:border-[#348953] transition-colors whitespace-nowrap shrink-0"
                                     >
+                                      <CheckIcon className="h-3 w-3 stroke-2" />
                                       Marcar como lida
                                     </button>
                                 </li>
