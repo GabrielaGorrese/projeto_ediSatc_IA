@@ -131,8 +131,8 @@ export default function PerfilPage() {
             <p className="mt-10 text-center text-gray-400">Não foi possível carregar o perfil.</p>
           ) : (
             <>
-              <div className="relative mt-6">
-                <div className="h-32 w-full rounded-lg sm:h-32 bg-gradient-to-r from-[#1B4D3B] to-[#143A2D]" />
+              <div className="relative">
+                <div className="-mt-4 h-32 w8-full rounded-lg bg-gradient-to-r from-[#1B4D3B] to-[#143A2D]" />
 
                 <div className="flex flex-col items-center gap-4 px-4 sm:flex-row sm:items-end sm:px-6">
                   <div className="-mt-16 shrink-0 sm:-mt-20">
@@ -171,10 +171,8 @@ export default function PerfilPage() {
                 </div>
               </div>
 
-              <div className="my-8 border-t border-borda" />
-
               <section>
-                <h3 className="flex items-center gap-2 text-lg font-bold text-[#2C382D]">
+                <h3 className="mt-8 flex items-center gap-2 text-lg font-bold text-[#2C382D]">
                   <FolderIcon className="h-5 w-5 text-[#348953]" />
                   Projetos
                 </h3>

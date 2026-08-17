@@ -225,8 +225,8 @@ export default function ProjetoDetalhePage() {
                   ) : (
                     <ul className="mt-2 space-y-2">
                       {arquivos.map((a) => {
-                        const url = `https://fluffy-space-journey-v9vp6q56qqq2p5jv-5173.app.github.dev/projetos/${id}/arquivos/${a.id}/download`;
-
+                        const url = `${API_URL}/projetos/${id}/arquivos/${a.id}/download`;
+                        
                         return (
                           <li key={a.id}>
                             <a

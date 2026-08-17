@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, API_URL } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import {  PaperClipIcon  } from "@heroicons/react/24/outline";
@@ -15,6 +15,25 @@ function parseData(valor) {
   if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
   const d = new Date(valor);
   return isNaN(d) ? null : d;
+}
+
+function FotoUsuario({ userId, nome }) {
+  const [erro, setErro] = useState(false);
+
+  if (!userId || erro) {
+    return <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />;
+  }
+
+  return (
+    <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+      <img
+        src={`${API_URL}/usuarios/${userId}/foto`}
+        alt={nome}
+        className="h-full w-full object-cover"
+        onError={() => setErro(true)}
+      />
+    </span>
+  );
 }
 
 function formatarData(valor) {
@@ -298,7 +317,7 @@ export default function EditalDetalhePage() {
 
                         <span className="flex w-72 items-center justify-end gap-2">
                           <p className="text-xs text-gray-500">{p.solicitante}</p>
-                          <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />
+                          <FotoUsuario userId={p.solicitante_id} nome={p.solicitante} />
                           <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
                         </span>
                       </li>

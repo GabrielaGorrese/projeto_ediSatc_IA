@@ -383,10 +383,10 @@ export default function EditalCardLista({
   }
 
   return (
-    <div>
+    <div className="rounded-2xl shadow-sm">
       <div
         className={
-          "relative z-10 -mb-6 w-full flex flex-col rounded-2xl border bg-white p-5 shadow-sm transition hover:border-[#348953] hover:shadow-md " +
+          "relative z-10 -mb-6 w-full flex flex-col rounded-t-2xl border bg-white p-5 transition hover:border-[#348953] hover:shadow-md " +
           (novo ? "border-[#348953]" : "border-borda")
         }
       >
