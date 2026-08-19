@@ -102,7 +102,7 @@ export default function NotificacoesPage() {
             <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
                 <Header modo="voltar" />
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                    <h2 className="text-2xl font-bold text-[#2C382D]">Notificações</h2>
+                    <h2 className="text-3xl font-bold text-[#2C382D]">Notificações</h2>
                 </div>
 
                 <div className="mt-8">
@@ -129,15 +129,10 @@ export default function NotificacoesPage() {
                                     <span className="flex-1"><MensagemComNegrito texto={n.mensagem} projetoId={n.projeto_id} /></span>
                                     <span className="text-xs text-gray-400">{formatarDataBR(n.criado_em)}</span>
                                     <span className="w-4 ml-2 mr-1 flex items-center justify-center">
-                                        {!n.lida ? (
+                                        {!n.lida && (
                                             <CheckCircleIcon
                                                 onClick={() => marcarComoLida(n)}
                                                 className="h-6 w-6 shrink-0 cursor-pointer text-[#348953]"
-                                            />
-                                        ) : (
-                                            <XMarkIcon
-                                                onClick={() => marcarComoLida(n)}
-                                                className="h-5 w-5 shrink-0 cursor-pointer text-gray-400 hover:text-gray-400/80"
                                             />
                                         )}
                                     </span>

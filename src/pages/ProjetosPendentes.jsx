@@ -71,9 +71,9 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
 }
 
 const TITULOS = {
-  pendente: "Projetos pendentes",
-  aprovado: "Projetos aprovados",
-  arquivado: "Projetos arquivados",
+  pendente: "Pendentes",
+  aprovado: "Aprovados",
+  arquivado: "Arquivados",
 };
 
 const MENSAGENS_VAZIO = {
@@ -159,6 +159,19 @@ export default function Projetos() {
     return mapa;
   }, [projetos, modo]);
 
+  const contagem = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    const filtrados = termo
+      ? projetos.filter((p) => p.nome?.toLowerCase().includes(termo))
+      : projetos;
+
+    return {
+      pendente: filtrados.filter((p) => p.status === "pendente").length,
+      aprovado: filtrados.filter((p) => p.status === "aprovado").length,
+      arquivado: filtrados.filter((p) => p.status === "arquivado").length,
+    };
+  }, [projetos, busca]);
+
   const editaisComProjeto = useMemo(
     () => editais.filter((e) => (projetosPorEdital[e.id] || []).length > 0),
     [editais, projetosPorEdital]
@@ -184,12 +197,21 @@ export default function Projetos() {
     setPagina(1);
   }
 
+  function projetosParaExibir(editalId) {
+    const todos = projetosPorEdital[editalId] || [];
+    const termo = busca.trim().toLowerCase();
+    if (!termo) return todos;
+    return todos.filter((p) => p.nome?.toLowerCase().includes(termo));
+  }
+
   const editaisFiltrados = useMemo(() => {
     let lista = [...editaisComProjeto];
 
-    if (busca.trim()) {
-      const termo = busca.trim().toLowerCase();
-      lista = lista.filter((e) => e.titulo?.toLowerCase().includes(termo));
+    const termo = busca.trim().toLowerCase();
+    if (termo) {
+      lista = lista.filter((e) =>
+        (projetosPorEdital[e.id] || []).some((p) => p.nome?.toLowerCase().includes(termo))
+      );
     }
 
     if (filtroStatus) {
@@ -216,7 +238,7 @@ export default function Projetos() {
     }
 
     return lista;
-  }, [editaisComProjeto, busca, ordemPrazo, ordemOrg, filtroStatus]);
+  }, [editaisComProjeto, projetosPorEdital, busca, ordemPrazo, ordemOrg, filtroStatus]);
 
   const totalPaginas = Math.max(1, Math.ceil(editaisFiltrados.length / POR_PAGINA));
   const paginaAtual = editaisFiltrados.slice(
@@ -231,22 +253,35 @@ export default function Projetos() {
       <SideBar className="h-full flex-shrink-0" />
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-[#2C382D] mb-4">
+            Projetos
+          </h1>
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-8 mb-3">
+          <div className="flex items-center gap-8">
             {Object.entries(TITULOS).map(([key, titulo]) => (
-              <h2
+              <button
                 key={key}
-                role="button"
-                tabIndex={0}
                 onClick={() => trocarModo(key)}
                 className={
-                  "text-3xl font-bold tracking-tight transition cursor-pointer select-none " +
-                  (modo === key ? "text-[#2C382D]" : "text-[#2C382D]/40 hover:text-[#2C382D]/60")
+                  "mt-2 -mb-1 pb-0.5 text-lg font-medium transition-all border-b-2 cursor-pointer flex items-center gap-2 " +
+                  (modo === key
+                    ? "border-[#2C382D] text-[#2C382D]"
+                    : "border-transparent text-[#2C382D]/40 hover:text-[#2C382D]/70")
                 }
               >
                 {titulo}
-              </h2>
+                <span
+                  className={
+                    "rounded-full px-2 py-0.5 text-xs font-semibold " +
+                    (modo === key
+                      ? "bg-[#2C382D]/10 text-[#2C382D]"
+                      : "bg-[#2C382D]/5 text-[#2C382D]/40")
+                  }
+                >
+                  {contagem[key]}
+                </span>
+              </button>
             ))}
           </div>
         </div>
@@ -292,7 +327,7 @@ export default function Projetos() {
                 <EditalCardLista
                   key={e.id}
                   edital={e}
-                  projetos={projetosPorEdital[e.id] || []}
+                  projetos={projetosParaExibir(e.id)}
                   onAprovarProjeto={handleAprovarProjeto}
                   onArquivarProjeto={handleArquivarProjeto}
                   onSucessoProjeto={setModal}

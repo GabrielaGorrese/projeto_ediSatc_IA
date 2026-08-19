@@ -7,7 +7,11 @@ export async function apiFetch(path, options = {}) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Erro na requisição");
+    console.error("Erro da API:", err);
+    const mensagem = Array.isArray(err.detail)
+        ? err.detail.map((e) => `${e.loc?.join(".")}: ${e.msg}`).join(" | ")
+        : err.detail || "Erro na requisição";
+    throw new Error(mensagem);
   }
   return res.json();
 }

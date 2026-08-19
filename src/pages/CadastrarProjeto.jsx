@@ -18,7 +18,7 @@ export default function CadastrarProjeto() {
     const [nome, setNome] = useState("");
     const [descricao, setDescricao] = useState("");
     const [solicitante, setSolicitante] = useState("");
-    const [coordenador, setCoordenador] = useState("");
+    const [coordenador, setCoordenador] = useState(null);
     const [previsaoInicio, setPrevisaoInicio] = useState("");
     const [previsaoTermino, setPrevisaoTermino] = useState("");
     const [enviando, setEnviando] = useState(false);
@@ -41,8 +41,16 @@ export default function CadastrarProjeto() {
     const [mostrarSugestoes, setMostrarSugestoes] = useState(false);
     const debounceRef = useRef(null);
 
+    const [buscaCoordenador, setBuscaCoordenador] = useState("");
+    const [sugestoesCoordenador, setSugestoesCoordenador] = useState([]);
+    const [mostrarSugestoesCoordenador, setMostrarSugestoesCoordenador] = useState(false);
+    const [buscandoCoordenador, setBuscandoCoordenador] = useState(false);
+    const debounceCoordenadorRef = useRef(null);
+
     const [arquivos, setArquivos] = useState([]);
     const inputArquivoRef = useRef(null);
+
+    const [buscando, setBuscando] = useState(false);
 
     function adicionarArquivos(e) {
         const novos = Array.from(e.target.files || []);
@@ -87,25 +95,31 @@ export default function CadastrarProjeto() {
     }, [id]);
 
     async function handleSubmit(e) {
-    e.preventDefault();
-    setEnviando(true);
-    setErroEnvio("");
+        e.preventDefault();
 
-    try {
-        const projeto = await apiFetch("/projetos", {
-            method: "POST",
-            body: JSON.stringify({
-                nome,
-                descricao,
-                solicitante_id: usuario.id,
-                coordenador,
-                valor: valorParaNumero(valor),
-                previsao_inicio: previsaoInicio || null,
-                previsao_termino: previsaoTermino || null,
-                edital_id: Number(id),
-                usuario_id: usuario.id,
-            }),
-        });
+        if (!coordenador) {
+            setErroEnvio("Selecione um coordenador válido na lista de sugestões.");
+            return;
+        }
+
+        setEnviando(true);
+        setErroEnvio("");
+
+        try {
+            const projeto = await apiFetch("/projetos", {
+                method: "POST",
+                body: JSON.stringify({
+                    nome,
+                    descricao,
+                    solicitante_id: usuario.id,
+                    coordenador: coordenador.nome,
+                    valor: valorParaNumero(valor),
+                    previsao_inicio: previsaoInicio || null,
+                    previsao_termino: previsaoTermino || null,
+                    edital_id: Number(id),
+                    usuario_id: usuario.id,
+                }),
+            });
 
         const projetoId = projeto.id;
 
@@ -142,8 +156,13 @@ export default function CadastrarProjeto() {
     useEffect(() => {
         if (busca.trim().length < 2) {
             setSugestoes([]);
+            setBuscando(false);
+            clearTimeout(debounceRef.current);
             return;
         }
+
+        setBuscando(true);
+
         clearTimeout(debounceRef.current);
         debounceRef.current = setTimeout(async () => {
             try {
@@ -151,10 +170,38 @@ export default function CadastrarProjeto() {
                 setSugestoes(dados.filter((u) => !equipe.some((m) => m.usuario_id === u.id)));
             } catch (err) {
                 console.error("Erro ao buscar usuários:", err);
+            } finally {
+                setBuscando(false);
             }
         }, 300);
+
         return () => clearTimeout(debounceRef.current);
     }, [busca, equipe]);
+
+    useEffect(() => {
+        if (buscaCoordenador.trim().length < 2) {
+            setSugestoesCoordenador([]);
+            setBuscandoCoordenador(false);
+            clearTimeout(debounceCoordenadorRef.current);
+            return;
+        }
+
+        setBuscandoCoordenador(true);
+
+        clearTimeout(debounceCoordenadorRef.current);
+        debounceCoordenadorRef.current = setTimeout(async () => {
+            try {
+                const dados = await apiFetch(`/usuarios/buscar?q=${encodeURIComponent(buscaCoordenador)}`);
+                setSugestoesCoordenador(dados);
+            } catch (err) {
+                console.error("Erro ao buscar coordenador:", err);
+            } finally {
+                setBuscandoCoordenador(false);
+            }
+        }, 300);
+
+        return () => clearTimeout(debounceCoordenadorRef.current);
+    }, [buscaCoordenador]);
 
     function adicionarMembro(usuario) {
         setEquipe((prev) => [...prev, { usuario_id: usuario.id, nome: usuario.nome }]);
@@ -165,6 +212,13 @@ export default function CadastrarProjeto() {
 
     function removerMembro(index) {
         setEquipe((prev) => prev.filter((_, i) => i !== index));
+    }
+
+    function selecionarCoordenador(usuario) {
+        setCoordenador(usuario);
+        setBuscaCoordenador(usuario.nome);
+        setSugestoesCoordenador([]);
+        setMostrarSugestoesCoordenador(false);
     }
 
     return (
@@ -220,18 +274,77 @@ export default function CadastrarProjeto() {
                                 />
                             </div>
 
-                            <div>
+                            <div className="relative">
                                 <label className="block text-sm font-semibold text-[#2C382D]">
                                     Coordenador
                                     <Obrigatorio />
                                 </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={coordenador}
-                                    onChange={(e) => setCoordenador(e.target.value)}
-                                    className="mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
-                                />
+                                <div className="relative mt-1">
+                                    <input
+                                        type="text"
+                                        required
+                                        value={buscaCoordenador}
+                                        onChange={(e) => {
+                                            setBuscaCoordenador(e.target.value);
+                                            setCoordenador(null);
+                                            setMostrarSugestoesCoordenador(true);
+                                        }}
+                                        onFocus={() => setMostrarSugestoesCoordenador(true)}
+                                        onBlur={() => setTimeout(() => setMostrarSugestoesCoordenador(false), 150)}
+                                        placeholder="Buscar coordenador por nome..."
+                                        className={`w-full rounded-md border px-3 py-2 pr-8 text-sm text-[#2C382D] outline-none transition focus:ring-2 ${
+                                            buscaCoordenador && !coordenador
+                                                ? "border-red-400 focus:border-red-400 focus:ring-red-400/30"
+                                                : "border-borda focus:border-[#348953] focus:ring-[#348953]/30"
+                                        }`}
+                                    />
+                                    {buscandoCoordenador && (
+                                        <svg
+                                            className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400"
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                        >
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                                        </svg>
+                                    )}
+                                </div>
+
+                                {mostrarSugestoesCoordenador && buscaCoordenador.trim().length >= 2 && (
+                                    <ul className="absolute z-10 mt-1 max-h-40 w-full overflow-y-auto rounded-md border border-borda bg-white shadow-md">
+                                        {buscandoCoordenador ? (
+                                            <li className="px-3 py-2 text-sm text-gray-400">Buscando...</li>
+                                        ) : sugestoesCoordenador.length > 0 ? (
+                                            sugestoesCoordenador.map((usuario) => (
+                                                <li
+                                                    key={usuario.id}
+                                                    onMouseDown={() => selecionarCoordenador(usuario)}
+                                                    className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-[#2C382D] hover:bg-gray-100"
+                                                >
+                                                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                                                        <img
+                                                            src={`${API_URL}/usuarios/${usuario.id}/foto`}
+                                                            alt={usuario.nome}
+                                                            className="h-full w-full object-cover"
+                                                            onError={(e) => {
+                                                                e.currentTarget.style.display = "none";
+                                                                e.currentTarget.nextSibling.style.display = "flex";
+                                                            }}
+                                                        />
+                                                        <UserIcon className="hidden h-4 w-4 text-gray-500" />
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <div className="truncate font-medium">{usuario.nome}</div>
+                                                        <div className="truncate text-xs text-gray-500">{usuario.email}</div>
+                                                    </div>
+                                                </li>
+                                            ))
+                                        ) : (
+                                            <li className="px-3 py-2 text-sm text-gray-400">Nenhum usuário encontrado</li>
+                                        )}
+                                    </ul>
+                                )}
                             </div>
 
                             <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx-8 md:block" />
@@ -360,44 +473,64 @@ export default function CadastrarProjeto() {
                                 </ul>
 
                                 <div className="relative mt-2 border-t border-borda pt-2">
-                                    <input
-                                        type="text"
-                                        value={busca}
-                                        onChange={(e) => {
-                                            setBusca(e.target.value);
-                                            setMostrarSugestoes(true);
-                                        }}
-                                        onFocus={() => setMostrarSugestoes(true)}
-                                        onBlur={() => setTimeout(() => setMostrarSugestoes(false), 150)}
-                                        placeholder="Buscar integrante por nome..."
-                                        className="w-full rounded-md border border-borda px-2 py-1 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
-                                    />
-                                    {mostrarSugestoes && sugestoes.length > 0 && (
+                                    <div className="relative">
+                                        <input
+                                            type="text"
+                                            value={busca}
+                                            onChange={(e) => {
+                                                setBusca(e.target.value);
+                                                setMostrarSugestoes(true);
+                                            }}
+                                            onFocus={() => setMostrarSugestoes(true)}
+                                            onBlur={() => setTimeout(() => setMostrarSugestoes(false), 150)}
+                                            placeholder="Buscar integrante por nome..."
+                                            className="w-full rounded-md border border-borda px-2 py-1 pr-7 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                        />
+                                        {buscando && (
+                                            <svg
+                                                className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400"
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                fill="none"
+                                                viewBox="0 0 24 24"
+                                            >
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                                            </svg>
+                                        )}
+                                    </div>
+
+                                    {mostrarSugestoes && (busca.trim().length >= 2) && (
                                         <ul className="absolute bottom-full z-10 mb-1 max-h-40 w-full overflow-y-auto rounded-md border border-borda bg-white shadow-md">
-                                            {sugestoes.map((usuario) => (
-                                                <li
-                                                    key={usuario.id}
-                                                    onMouseDown={() => adicionarMembro(usuario)}
-                                                    className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-[#2C382D] hover:bg-gray-100"
-                                                >
-                                                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
-                                                        <img
-                                                            src={`${API_URL}/usuarios/${usuario.id}/foto`}
-                                                            alt={usuario.nome}
-                                                            className="h-full w-full object-cover"
-                                                            onError={(e) => {
-                                                                e.currentTarget.style.display = "none";
-                                                                e.currentTarget.nextSibling.style.display = "flex";
-                                                            }}
-                                                        />
-                                                        <UserIcon className="hidden h-4 w-4 text-gray-500" />
-                                                    </span>
-                                                    <div className="min-w-0">
-                                                        <div className="truncate font-medium">{usuario.nome}</div>
-                                                        <div className="truncate text-xs text-gray-500">{usuario.email}</div>
-                                                    </div>
-                                                </li>
-                                            ))}
+                                            {buscando ? (
+                                                <li className="px-3 py-2 text-sm text-gray-400">Buscando...</li>
+                                            ) : sugestoes.length > 0 ? (
+                                                sugestoes.map((usuario) => (
+                                                    <li
+                                                        key={usuario.id}
+                                                        onMouseDown={() => adicionarMembro(usuario)}
+                                                        className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-[#2C382D] hover:bg-gray-100"
+                                                    >
+                                                        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                                                            <img
+                                                                src={`${API_URL}/usuarios/${usuario.id}/foto`}
+                                                                alt={usuario.nome}
+                                                                className="h-full w-full object-cover"
+                                                                onError={(e) => {
+                                                                    e.currentTarget.style.display = "none";
+                                                                    e.currentTarget.nextSibling.style.display = "flex";
+                                                                }}
+                                                            />
+                                                            <UserIcon className="hidden h-4 w-4 text-gray-500" />
+                                                        </span>
+                                                        <div className="min-w-0">
+                                                            <div className="truncate font-medium">{usuario.nome}</div>
+                                                            <div className="truncate text-xs text-gray-500">{usuario.email}</div>
+                                                        </div>
+                                                    </li>
+                                                ))
+                                            ) : (
+                                                <li className="px-3 py-2 text-sm text-gray-400">Nenhum usuário encontrado</li>
+                                            )}
                                         </ul>
                                     )}
                                 </div>

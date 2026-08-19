@@ -95,6 +95,11 @@ export default function Editais() {
 
   const [busca, setBusca] = useState("");
 
+  const TITULOS = {
+    aberto: "Abertos",
+    arquivado: "Arquivados",
+  };
+
   function carregarEditais() {
     setCarregando(true);
     apiFetch("/editais")
@@ -207,6 +212,17 @@ export default function Editais() {
     return lista;
   }, [editais, modo, busca, ordemPrazo, ordemOrg, filtroStatus]);
 
+  const contagem = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    const filtrados = termo
+      ? editais.filter((e) => e.titulo?.toLowerCase().includes(termo))
+      : editais;
+
+    const abertos = filtrados.filter((e) => !isEditalArquivado(e)).length;
+    const arquivados = filtrados.filter((e) => isEditalArquivado(e)).length;
+    return { aberto: abertos, arquivado: arquivados };
+  }, [editais, busca]);
+
   const idMaisRecente = editais.length
     ? Math.max(...editais.map((e) => e.id))
     : null;
@@ -225,31 +241,40 @@ export default function Editais() {
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-8 mb-3">
-            <h2
-              role="button"
-              tabIndex={0}
-              onClick={() => trocarModo("aberto")}
-              className={
-                "text-3xl font-bold tracking-tight transition cursor-pointer select-none " +
-                (modo === "aberto" ? "text-[#2C382D]" : "text-[#2C382D]/40 hover:text-[#2C382D]/60")
-              }
-            >
-              Editais abertos
-            </h2>
-            <h2
-              role="button"
-              tabIndex={0}
-              onClick={() => trocarModo("arquivado")}
-              className={
-                "text-3xl font-bold tracking-tight transition cursor-pointer select-none " +
-                (modo === "arquivado" ? "text-[#2C382D]" : "text-[#2C382D]/40 hover:text-[#2C382D]/60")
-              }
-            >
-              Editais arquivados
-            </h2>
+        <div className="flex justify-between">
+       <div className="mb-6">
+          <h1 className="text-3xl font-bold text-[#2C382D] mb-4">
+            Editais
+          </h1>
+
+          <div className="flex items-center gap-8">
+            {Object.entries(TITULOS).map(([key, titulo]) => (
+              <button
+                key={key}
+                onClick={() => trocarModo(key)}
+                className={
+                  "mt-2 -mb-1 pb-0.5 text-lg font-medium transition-all border-b-2 cursor-pointer flex items-center gap-2 " +
+                  (modo === key
+                    ? "border-[#2C382D] text-[#2C382D]"
+                    : "border-transparent text-[#2C382D]/40 hover:text-[#2C382D]/70")
+                }
+              >
+                {titulo}
+                <span
+                  className={
+                    "rounded-full px-2 py-0.5 text-xs font-semibold " +
+                    (modo === key
+                      ? "bg-[#2C382D]/10 text-[#2C382D]"
+                      : "bg-[#2C382D]/5 text-[#2C382D]/40")
+                  }
+                >
+                  {contagem[key]}
+                </span>
+              </button>
+            ))}
           </div>
+        </div>
+        
             <div className="flex flex-col items-end gap-1">
               <div className="flex items-center gap-2">
                 <select
@@ -281,7 +306,7 @@ export default function Editais() {
             </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
           <FiltroBotao
             icon={<SortIcon />}
             ativo={!!ordemPrazo}

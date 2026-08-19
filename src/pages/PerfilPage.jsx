@@ -3,8 +3,9 @@ import { apiFetch, API_URL } from "../api/client.js";
 import { Link, useNavigate } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { CalendarIcon } from "@heroicons/react/24/outline";
 import { UserIcon, ShieldCheckIcon, FolderIcon } from "@heroicons/react/24/solid";
+import AvisoVazio from "../components/AvisoVazio.jsx";
+import { useParams } from "react-router-dom";
 
 function formatarData(dataStr) {
   if (!dataStr) return "";
@@ -82,7 +83,11 @@ function AbaProjetos({ abaAtiva, setAbaAtiva, totalSolicitante, totalMembro }) {
 }
 
 export default function PerfilPage() {
+  const { id } = useParams();
   const usuarioLocal = JSON.parse(localStorage.getItem("usuario") || "{}");
+
+  const idAlvo = id ?? usuarioLocal.id;
+  const ehProprioPerfil = idAlvo == usuarioLocal.id;
 
   const [usuario, setUsuario] = useState(null);
   const [projetos, setProjetos] = useState({ solicitante: [], membro: [] });
@@ -96,14 +101,14 @@ export default function PerfilPage() {
   };
 
   useEffect(() => {
-    if (!usuarioLocal.id) {
+    if (!idAlvo) {
       setCarregando(false);
       return;
     }
 
     Promise.all([
-      apiFetch(`/usuarios/${usuarioLocal.id}`),
-      apiFetch(`/usuarios/${usuarioLocal.id}/projetos/meus`),
+      apiFetch(`/usuarios/${idAlvo}`),
+      apiFetch(`/usuarios/${idAlvo}/projetos/meus`),
     ])
       .then(([dadosUsuario, dadosProjetos]) => {
         setUsuario(dadosUsuario);
@@ -114,7 +119,7 @@ export default function PerfilPage() {
       })
       .catch((err) => console.error("Erro ao carregar perfil:", err))
       .finally(() => setCarregando(false));
-  }, [usuarioLocal.id]);
+  }, [idAlvo]);
 
   const listaAtiva = abaAtiva === "solicitante" ? projetos.solicitante : projetos.membro;
 
@@ -177,11 +182,6 @@ export default function PerfilPage() {
                   Projetos
                 </h3>
 
-                {projetos.solicitante.length === 0 && projetos.membro.length === 0 ? (
-                  <p className="mt-4 text-sm text-gray-400">
-                    Você ainda não criou nem participa de nenhum projeto.
-                  </p>
-                ) : (
                   <div className="mt-4 rounded-xl border border-bordaLight bg-cinza p-4 sm:p-5">
                     <AbaProjetos
                       abaAtiva={abaAtiva}
@@ -191,11 +191,9 @@ export default function PerfilPage() {
                     />
 
                     {listaAtiva.length === 0 ? (
-                      <p className="mt-8 text-center text-sm text-gray-400">
-                        {abaAtiva === "solicitante"
-                          ? "Você ainda não criou nenhum projeto."
-                          : "Você ainda não é membro de nenhum projeto."}
-                      </p>
+                      <>
+                        <AvisoVazio mensagem="Nenhum projeto cadastrado." iconClassName="mt-8 mb-4" />
+                      </>
                     ) : (
                       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {listaAtiva.map((p) => (
@@ -204,11 +202,15 @@ export default function PerfilPage() {
                       </div>
                     )}
                   </div>
-                )}
               </section>
             </>
           )}
         </div>
+        {ehProprioPerfil && (
+          <button onClick={() => navigate("/perfil/editar")}>
+            Editar perfil
+          </button>
+        )}
       </main>
     </div>
   );

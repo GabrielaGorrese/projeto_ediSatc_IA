@@ -32,6 +32,7 @@ export default function App() {
         <Route path="/projetos/:id" element={<ProjetoDetalhePage />} />
         <Route path="/notificacoes" element={<NotificacoesPage />} />
         <Route path="/perfil" element={<PerfilPage />} />
+        <Route path="/perfil/:id" element={<PerfilPage />} />
       </Routes>
     </BrowserRouter>
   );

@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { apiFetch, API_URL } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { UserCircleIcon, FolderIcon, UserIcon, PaperClipIcon, CurrencyDollarIcon, CalendarDaysIcon } from "@heroicons/react/24/solid";
+import { UserCircleIcon, FolderIcon, UserIcon, PaperClipIcon, CurrencyDollarIcon, CalendarDaysIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/solid";
 
 function formatarTamanho(bytes) {
   if (bytes == null) return "";
@@ -12,8 +12,17 @@ function formatarTamanho(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatarDataBR(dataISO) {
+  return new Date(dataISO).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+  });
+}
+
 export default function ProjetoDetalhePage() {
   const { id } = useParams();
+  const usuarioLocal = JSON.parse(localStorage.getItem("usuario") || "{}");
 
   const [processando, setProcessando] = useState(false);
 
@@ -32,6 +41,12 @@ export default function ProjetoDetalhePage() {
     []
   );
   const isGerente = usuario?.cargo === "GERENTE";
+
+  const STATUS_ESTILO = {
+    aprovado: "border-green-200 bg-green-50 text-green-800",
+    pendente: "border-amber-200 bg-amber-50 text-amber-800",
+    arquivado: "border-gray-200 bg-gray-50 text-gray-600",
+  };
 
   async function handleAprovar() {
     if (processando) return;
@@ -127,15 +142,44 @@ export default function ProjetoDetalhePage() {
               </>
             )}
 
-            <h2 className="text-3xl mt-8 font-bold tracking-tight text-[#2C382D] mb-3">{projeto.nome}</h2>
+            <div className="mt-8 flex items-center justify-between">
+              <h2 className="text-3xl font-bold tracking-tight text-[#2C382D]">{projeto.nome}</h2>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {}}
+                  className="flex items-center gap-1.5 rounded-md border border-borda bg-white px-3 py-2 text-sm font-semibold text-[#2C382D] transition hover:border-[#348953] hover:text-[#348953]"
+                >
+                  <PencilSquareIcon className="h-4 w-4" />
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {}}
+                  className="flex items-center gap-1.5 rounded-md border border-borda bg-white px-3 py-2 text-sm font-semibold text-[#c43114] transition hover:bg-[#c43114]/10"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                  Excluir
+                </button>
+              </div>
+            </div>
 
             <div className="mt-6 flex flex-col gap-8">
 
               {projeto.descricao && (
                 <div>
-                  <p className="text-sm max-w-5xl text-gray-600 text-justify">{projeto.descricao}</p>
+                  <p className="text-sm max-w-5xl -mt-2 text-gray-600 text-justify">{projeto.descricao}</p>
                 </div>
               )}
+
+              <span
+                className={`rounded-md border max-w-20 text-center -mt-4 px-2.5 py-1 text-xs font-semibold capitalize ${
+                  STATUS_ESTILO[projeto.status] ?? "border-gray-200 bg-gray-50 text-gray-600"
+                }`}
+              >
+                {projeto.status}
+              </span>
 
               <div className="flex flex-col sm:flex-row gap-4">
                 <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -154,7 +198,7 @@ export default function ProjetoDetalhePage() {
                       <CurrencyDollarIcon className="mx-6 h-9 w-9 text-[#B1B1B1]" />
                       <div>
                         <p className="text-sm text-gray-500">Valor</p>
-                        <p className="-mt-1 text-xl font-bold text-[#313B31]">R$ {projeto.valor.toFixed(2).replace(".", ",")}</p>
+                        <p className="-mt-1 text-xl font-bold text-[#313B31]">R$ {projeto.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                       </div>
                     </div>
                   )}
@@ -166,7 +210,7 @@ export default function ProjetoDetalhePage() {
                       <CalendarDaysIcon className="mx-6 h-8 w-8 text-[#B1B1B1]" />
                       <div>
                         <p className="text-sm text-gray-500">Previsão de Início</p>
-                        <p className="-mt-1 text-xl font-bold text-[#313B31]">{projeto.previsao_inicio}</p>
+                        <p className="-mt-1 text-xl font-bold text-[#313B31]">{formatarDataBR(projeto.previsao_inicio)}</p>
                       </div>
                     </div>
                   )}
@@ -176,7 +220,7 @@ export default function ProjetoDetalhePage() {
                       <CalendarDaysIcon className="mx-6 h-8 w-8 text-[#B1B1B1]" />
                       <div>
                         <p className="text-sm text-gray-500">Previsão de Término</p>
-                        <p className="-mt-1 text-xl font-bold text-[#313B31]">{projeto.previsao_termino}</p>
+                        <p className="-mt-1 text-xl font-bold text-[#313B31]">{formatarDataBR(projeto.previsao_termino)}</p>
                       </div>
                     </div>
                   )}
@@ -192,27 +236,29 @@ export default function ProjetoDetalhePage() {
                       <p className="mt-2 text-xs text-gray-400">Nenhum integrante cadastrado.</p>
                   ) : (
                       <ul className="mt-2 space-y-2">
-                          {membros.map((m) => (
-                              <li
-                                  key={m.id}
-                                  className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D]"
-                              >
-                                  <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
-                                      <img
-                                          src={`${API_URL}/usuarios/${m.usuario_id}/foto`}
-                                          alt={m.nome}
-                                          className="h-full w-full object-cover"
-                                          onError={(e) => {
-                                              e.currentTarget.style.display = "none";
-                                              e.currentTarget.nextSibling.style.display = "flex";
-                                          }}
-                                      />
-                                      <UserIcon className="hidden h-3.5 w-3.5 text-[#B1B1B1]" />
-                                  </span>
-                                  {m.nome}
-                              </li>
-                          ))}
-                      </ul>
+                        {membros.map((m) => (
+                            <li key={m.id}>
+                                <Link
+                                    to={m.usuario_id === usuarioLocal.id ? "/perfil" : `/perfil/${m.usuario_id}`}
+                                    className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] transition hover:border-[#348953] hover:bg-[#348953]/5"
+                                >
+                                    <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                                        <img
+                                            src={`${API_URL}/usuarios/${m.usuario_id}/foto`}
+                                            alt={m.nome}
+                                            className="h-full w-full object-cover"
+                                            onError={(e) => {
+                                                e.currentTarget.style.display = "none";
+                                                e.currentTarget.nextSibling.style.display = "flex";
+                                            }}
+                                        />
+                                        <UserIcon className="hidden h-3.5 w-3.5 text-[#B1B1B1]" />
+                                    </span>
+                                    {m.nome}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
                   )}
               </div>
 
