@@ -1,9 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { apiFetch, API_URL } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
+import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
 import { UserCircleIcon, FolderIcon, UserIcon, PaperClipIcon, CurrencyDollarIcon, CalendarDaysIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/solid";
+import PerguntaModal from "../components/PerguntaModal.jsx";
+import SecaoHistorico from "../components/SecaoHistorico.jsx";
 
 function formatarTamanho(bytes) {
   if (bytes == null) return "";
@@ -21,6 +24,8 @@ function formatarDataBR(dataISO) {
 }
 
 export default function ProjetoDetalhePage() {
+  const navigate = useNavigate();
+
   const { id } = useParams();
   const usuarioLocal = JSON.parse(localStorage.getItem("usuario") || "{}");
 
@@ -31,16 +36,97 @@ export default function ProjetoDetalhePage() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
 
+  const location = useLocation();
+
   const [codigoEdital, setCodigoEdital] = useState("");
   const [tituloEdital, setTituloEdital] = useState("");
   const [membros, setMembros] = useState([]);
   const [arquivos, setArquivos] = useState([]);
 
+  const [modalEdicaoAberto, setModalEdicaoAberto] = useState(false);
+  const [modal, setModal] = useState(null);
+
+  const [modalExclusaoAberto, setModalExclusaoAberto] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
+
+  const [historico, setHistorico] = useState([]);
+  const [carregandoHistorico, setCarregandoHistorico] = useState(true);
+
   const usuario = useMemo(
     () => JSON.parse(localStorage.getItem("usuario") || "{}"),
     []
   );
+
   const isGerente = usuario?.cargo === "GERENTE";
+
+  const ehCriadorDoProjeto = projeto?.solicitante_id === usuarioLocal.id;
+  const podeComentar = isGerente || membros.some((m) => m.usuario_id === usuarioLocal.id);
+
+  useEffect(() => {
+    async function carregarHistorico() {
+      setCarregandoHistorico(true);
+      try {
+        const dados = await apiFetch(`/projetos/${id}/historico`);
+        setHistorico(dados || []);
+      } catch (err) {
+        console.error("Erro ao carregar histórico:", err);
+      } finally {
+        setCarregandoHistorico(false);
+      }
+    }
+    carregarHistorico();
+  }, [id]);
+
+  async function handleComentar(mensagem) {
+    const novo = await apiFetch(`/projetos/${id}/comentarios`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usuario_id: usuarioLocal.id, mensagem }),
+    });
+    setHistorico((prev) => [
+      ...prev,
+      {
+        id: novo.id,
+        tipo: "comentario",
+        usuario_id: usuarioLocal.id,
+        usuario_nome: usuarioLocal.nome,
+        usuario_cargo: usuarioLocal.cargo,
+        mensagem,
+        criado_em: novo.criado_em,
+      },
+    ]);
+  }
+
+  async function handleResponder(comentarioId, mensagem) {
+    const nova = await apiFetch(`/projetos/${id}/comentarios/${comentarioId}/resposta`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usuario_id: usuarioLocal.id, mensagem }),
+    });
+    setHistorico((prev) => [
+      ...prev,
+      {
+        id: nova.id,
+        tipo: "resposta",
+        resposta_a_id: comentarioId,
+        usuario_id: usuarioLocal.id,
+        usuario_nome: usuarioLocal.nome,
+        usuario_cargo: usuarioLocal.cargo,
+        mensagem,
+        criado_em: nova.criado_em,
+      },
+    ]);
+  }
+
+  useEffect(() => {
+    if (location.state?.projetoEditado) {
+      setModalEdicaoAberto(true);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, navigate]);
+
+
+  
 
   const STATUS_ESTILO = {
     aprovado: "border-green-200 bg-green-50 text-green-800",
@@ -81,6 +167,20 @@ export default function ProjetoDetalhePage() {
       alert("Não foi possível arquivar o projeto. Tente novamente.");
     } finally {
       setProcessando(false);
+    }
+  }
+
+  async function handleExcluir() {
+    if (excluindo) return;
+    setExcluindo(true);
+    try {
+      await apiFetch(`/projetos/${id}`, { method: "DELETE" });
+      navigate("/projetos-pendentes", { state: { projetoExcluido: true } });
+    } catch (err) {
+      console.error("Erro ao excluir projeto:", err);
+      alert("Não foi possível excluir o projeto. Tente novamente.");
+      setExcluindo(false);
+      setModalExclusaoAberto(false);
     }
   }
 
@@ -148,16 +248,16 @@ export default function ProjetoDetalhePage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {}}
-                  className="flex items-center gap-1.5 rounded-md border border-borda bg-white px-3 py-2 text-sm font-semibold text-[#2C382D] transition hover:border-[#348953] hover:text-[#348953]"
+                  onClick={() => navigate(`/projetos/${id}/editar`)}
+                  className="flex items-center gap-1.5 rounded-md border border-borda bg-white px-3 py-2 text-sm font-semibold text-[#2C382D] transition cursor-pointer hover:bg-[#2C382D]/10"
                 >
                   <PencilSquareIcon className="h-4 w-4" />
                   Editar
                 </button>
                 <button
                   type="button"
-                  onClick={() => {}}
-                  className="flex items-center gap-1.5 rounded-md border border-borda bg-white px-3 py-2 text-sm font-semibold text-[#c43114] transition hover:bg-[#c43114]/10"
+                  onClick={() => setModalExclusaoAberto(true)}
+                  className="flex items-center gap-1.5 rounded-md border border-borda bg-white px-3 py-2 text-sm font-semibold text-[#c43114] transition cursor-pointer hover:bg-[#c43114]/10"
                 >
                   <TrashIcon className="h-4 w-4" />
                   Excluir
@@ -296,6 +396,15 @@ export default function ProjetoDetalhePage() {
 
               </div>
 
+              <SecaoHistorico
+                historico={historico}
+                carregando={carregandoHistorico}
+                podeComentar={podeComentar}
+                ehCriador={ehCriadorDoProjeto}
+                onComentar={handleComentar}
+                onResponder={handleResponder}
+              />
+
               <div className="flex items-center justify-between gap-2 border-t border-borda pt-6">
                 <span className="text-sm text-gray-700">
                   Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante_nome || "—"}</span>
@@ -326,10 +435,30 @@ export default function ProjetoDetalhePage() {
                   </div>
                 )}
               </div>
+
+
             </div>
           </>
         )}
       </main>
+
+      <ConfirmacaoModal
+        aberto={modalEdicaoAberto}
+        titulo="Projeto editado!"
+        mensagem="As alterações foram salvas com sucesso!"
+        aoFechar={() => setModalEdicaoAberto(false)}
+      />
+
+      <PerguntaModal
+        aberto={modalExclusaoAberto}
+        tipo="confirmacao"
+        titulo="Excluir projeto?"
+        mensagem="Essa ação não pode ser desfeita. Todos os dados do projeto, incluindo membros e arquivos, serão removidos permanentemente."
+        aoFechar={() => setModalExclusaoAberto(false)}
+        aoConfirmar={handleExcluir}
+        textoConfirmar={excluindo ? "Excluindo..." : "Excluir"}
+      />
+
     </div>
   );
 }

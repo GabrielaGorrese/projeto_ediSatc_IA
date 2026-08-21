@@ -335,11 +335,13 @@ def atualizar_projeto(conn, projeto_id, dados):
 
 def deletar_projeto(conn, projeto_id):
     with conn.cursor() as cur:
+        cur.execute("DELETE FROM notificacoes WHERE projeto_id = %s", (projeto_id,))
+        cur.execute("DELETE FROM projeto_membros WHERE projeto_id = %s", (projeto_id,))
+        cur.execute("DELETE FROM projeto_arquivos WHERE projeto_id = %s", (projeto_id,))
         cur.execute("DELETE FROM projetos WHERE id = %s RETURNING id", (projeto_id,))
         linha = cur.fetchone()
     conn.commit()
     return linha[0] if linha else None
-
 
 # ---------------------------------------------------------------------------
 # Membros do projeto (sub-recurso de projetos)
@@ -347,10 +349,20 @@ def deletar_projeto(conn, projeto_id):
 
 def adicionar_membro(conn, projeto_id, usuario_id):
     with conn.cursor(row_factory=dict_row) as cur:
+        # já é membro? retorna a linha existente, sem erro
+        cur.execute(
+            "SELECT id, projeto_id, usuario_id, nome FROM projeto_membros WHERE projeto_id = %s AND usuario_id = %s",
+            (projeto_id, usuario_id),
+        )
+        existente = cur.fetchone()
+        if existente:
+            return existente  # já era membro, nada a fazer
+
         cur.execute(
             """
             INSERT INTO projeto_membros (projeto_id, usuario_id, nome)
             SELECT %s, id, nome FROM usuarios WHERE id = %s
+            ON CONFLICT (projeto_id, usuario_id) DO NOTHING
             RETURNING id, projeto_id, usuario_id, nome
             """,
             (projeto_id, usuario_id),
@@ -360,8 +372,6 @@ def adicionar_membro(conn, projeto_id, usuario_id):
         if novo:
             cur.execute("SELECT nome, usuario_id AS criador_id FROM projetos WHERE id = %s", (projeto_id,))
             projeto = cur.fetchone()
-
-            # não notifica o criador do projeto quando ele é adicionado como membro padrão
             if projeto and usuario_id != projeto["criador_id"]:
                 cur.execute(
                     "INSERT INTO notificacoes (usuario_id, projeto_id, mensagem) VALUES (%s, %s, %s)",

@@ -1,11 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { apiFetch, API_URL } from "../api/client.js";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { UserIcon, ShieldCheckIcon, FolderIcon } from "@heroicons/react/24/solid";
+import { UserIcon, ShieldCheckIcon, FolderIcon, CameraIcon } from "@heroicons/react/24/solid";
 import AvisoVazio from "../components/AvisoVazio.jsx";
-import { useParams } from "react-router-dom";
 
 function formatarData(dataStr) {
   if (!dataStr) return "";
@@ -28,7 +27,6 @@ function ProjetoCard({ projeto }) {
     >
       <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
       <div className="flex flex-1 flex-col gap-1 pl-3">
-        
         <p className="text-xs text-gray-400">
           {projeto.edital_codigo ?? "não vinculado"}
         </p>
@@ -94,6 +92,10 @@ export default function PerfilPage() {
   const [carregando, setCarregando] = useState(true);
   const [erroFoto, setErroFoto] = useState(false);
   const [abaAtiva, setAbaAtiva] = useState("solicitante");
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [fotoVersion, setFotoVersion] = useState(Date.now());
+  const inputFotoRef = useRef(null);
+  const [toast, setToast] = useState(null);
 
   const ICONE_CARGO = {
     GERENTE: ShieldCheckIcon,
@@ -121,6 +123,44 @@ export default function PerfilPage() {
       .finally(() => setCarregando(false));
   }, [idAlvo]);
 
+  function mostrarToast(mensagem, tipo = "sucesso") {
+    setToast({ tipo, mensagem });
+    setTimeout(() => setToast(null), 3000);
+  }
+
+  async function handleFotoSelecionada(e) {
+  const arquivo = e.target.files?.[0];
+  if (!arquivo || !usuario) return;
+
+  const formData = new FormData();
+  formData.append("foto", arquivo);
+
+  setEnviandoFoto(true);
+  try {
+    const resposta = await fetch(`${API_URL}/usuarios/${usuario.id}/foto`, {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!resposta.ok) {
+      const erro = await resposta.text();
+      throw new Error(`Falha no upload (${resposta.status}): ${erro}`);
+    }
+
+    const dados = await resposta.json();
+    setErroFoto(false);
+    setFotoVersion(Date.now());
+    setUsuario((prev) => ({ ...prev, foto_perfil: dados.foto_perfil }));
+    mostrarToast("Foto de perfil atualizada com sucesso!");
+  } catch (err) {
+    console.error("Erro ao atualizar foto de perfil:", err);
+    mostrarToast("Não foi possível atualizar a foto. Tente novamente.", "erro");
+  } finally {
+    setEnviandoFoto(false);
+    e.target.value = "";
+  }
+}
+
   const listaAtiva = abaAtiva === "solicitante" ? projetos.solicitante : projetos.membro;
 
   return (
@@ -137,22 +177,48 @@ export default function PerfilPage() {
           ) : (
             <>
               <div className="relative">
-                <div className="-mt-4 h-32 w8-full rounded-lg bg-gradient-to-r from-[#1B4D3B] to-[#143A2D]" />
+                <div className="-mt-4 h-32 w-full rounded-lg bg-gradient-to-r from-[#1B4D3B] to-[#143A2D]" />
 
                 <div className="flex flex-col items-center gap-4 px-4 sm:flex-row sm:items-end sm:px-6">
                   <div className="-mt-16 shrink-0 sm:-mt-20">
-                    {usuario.foto_perfil && !erroFoto ? (
-                      <img
-                        src={`${API_URL}/usuarios/${usuario.id}/foto`}
-                        alt={`Foto de ${usuario.nome}`}
-                        onError={() => setErroFoto(true)}
-                        className="h-32 w-32 rounded-full border-4 border-white object-cover shadow-md sm:h-36 sm:w-36"
-                      />
-                    ) : (
-                      <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-white bg-[#EEF1EC] text-3xl font-bold text-[#348953] shadow-md sm:h-36 sm:w-36">
-                        {usuario.nome?.charAt(0)?.toUpperCase() ?? "?"}
-                      </div>
-                    )}
+                    <div
+                      className={`group/foto relative h-32 w-32 sm:h-36 sm:w-36 ${
+                        ehProprioPerfil ? "cursor-pointer" : ""
+                      }`}
+                      onClick={() => ehProprioPerfil && inputFotoRef.current?.click()}
+                    >
+                      {usuario.foto_perfil && !erroFoto ? (
+                        <img
+                          src={`${API_URL}/usuarios/${usuario.id}/foto?v=${fotoVersion}`}
+                          alt={`Foto de ${usuario.nome}`}
+                          onError={() => setErroFoto(true)}
+                          className="h-32 w-32 rounded-full border-4 border-white object-cover shadow-md sm:h-36 sm:w-36"
+                        />
+                      ) : (
+                        <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-white bg-[#EEF1EC] text-3xl font-bold text-[#348953] shadow-md sm:h-36 sm:w-36">
+                          {usuario.nome?.charAt(0)?.toUpperCase() ?? "?"}
+                        </div>
+                      )}
+
+                      {ehProprioPerfil && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-full text-white opacity-0 transition group-hover/foto:bg-black/50 group-hover/foto:opacity-100">
+                          <CameraIcon className="h-6 w-6" />
+                          <span className="text-[11px] font-medium">
+                            {enviandoFoto ? "Enviando..." : "Alterar foto"}
+                          </span>
+                        </div>
+                      )}
+
+                      {ehProprioPerfil && (
+                        <input
+                          ref={inputFotoRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleFotoSelecionada}
+                        />
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-1 flex-col items-center gap-1 pt-3 text-center sm:items-start sm:pt-0 sm:text-left">
@@ -182,35 +248,38 @@ export default function PerfilPage() {
                   Projetos
                 </h3>
 
-                  <div className="mt-4 rounded-xl border border-bordaLight bg-cinza p-4 sm:p-5">
-                    <AbaProjetos
-                      abaAtiva={abaAtiva}
-                      setAbaAtiva={setAbaAtiva}
-                      totalSolicitante={projetos.solicitante.length}
-                      totalMembro={projetos.membro.length}
-                    />
+                <div className="mt-4 rounded-xl border border-bordaLight bg-cinza p-4 sm:p-5">
+                  <AbaProjetos
+                    abaAtiva={abaAtiva}
+                    setAbaAtiva={setAbaAtiva}
+                    totalSolicitante={projetos.solicitante.length}
+                    totalMembro={projetos.membro.length}
+                  />
 
-                    {listaAtiva.length === 0 ? (
-                      <>
-                        <AvisoVazio mensagem="Nenhum projeto cadastrado." iconClassName="mt-8 mb-4" />
-                      </>
-                    ) : (
-                      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {listaAtiva.map((p) => (
-                          <ProjetoCard key={p.id} projeto={p} />
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  {listaAtiva.length === 0 ? (
+                    <AvisoVazio mensagem="Nenhum projeto cadastrado." iconClassName="mt-8 mb-4" />
+                  ) : (
+                    <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {listaAtiva.map((p) => (
+                        <ProjetoCard key={p.id} projeto={p} />
+                      ))}
+                    </div>
+                  )}
+                </div>
               </section>
+
+              {toast && (
+                <div
+                  className={`fixed bottom-6 left-1/2 z-50 rounded-lg px-4 py-3 text-sm font-medium text-white shadow-lg animate-fade-in-up ${
+                    toast.tipo === "erro" ? "bg-red-600" : "bg-[#348953]"
+                  }`}
+                >
+                  {toast.mensagem}
+                </div>
+              )}
             </>
           )}
         </div>
-        {ehProprioPerfil && (
-          <button onClick={() => navigate("/perfil/editar")}>
-            Editar perfil
-          </button>
-        )}
       </main>
     </div>
   );
