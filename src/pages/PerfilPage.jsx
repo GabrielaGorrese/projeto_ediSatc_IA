@@ -23,7 +23,7 @@ function ProjetoCard({ projeto }) {
   return (
     <Link
       to={`/projetos/${projeto.id}`}
-      className="group relative flex items-center overflow-hidden rounded-lg border border-borda bg-white pl-4 pr-4 py-3 shadow-sm transition hover:-translate-y-0.5 hover:border-[#348953] hover:shadow-md"
+      className="group relative flex items-center overflow-hidden rounded-lg border border-borda bg-white pl-4 pr-4 py-3 shadow-sm hover:border-[#348953] hover:shadow-md"
     >
       <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
       <div className="flex flex-1 flex-col gap-1 pl-3">
@@ -34,7 +34,7 @@ function ProjetoCard({ projeto }) {
           {projeto.nome}
         </p>
         <span
-          className={`mt-1 inline-block w-fit rounded-md border px-2 py-0.5 text-[11px] font-medium ${estiloStatus}`}
+          className={`mt-1 inline-block w-fit rounded-md border px-2 py-0.5 text-[11px] capitalize font-medium ${estiloStatus}`}
         >
           {projeto.status}
         </span>

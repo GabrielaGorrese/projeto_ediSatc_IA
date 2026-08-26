@@ -172,6 +172,7 @@ export default function SideBar() {
 
         {menuAberto && (
           <div className="absolute left-12 bottom-9 mb-2 w-42 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+            {/*
             <button
               type="button"
               onClick={() => {
@@ -182,6 +183,7 @@ export default function SideBar() {
               <ArrowsRightLeftIcon className="text-[#414f42] mr-2 inline size-4" />
               Trocar de conta
             </button>
+            */}
 
             <button
               type="button"

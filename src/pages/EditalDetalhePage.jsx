@@ -284,10 +284,19 @@ export default function EditalDetalhePage() {
             )}
 
             <div className="my-8 border-t border-borda" />
-            <section>
-              <SectionTitle icon={<FolderIcon className="h-5 w-5 fill-[#348953]" />}>
-                Projetos cadastrados
-              </SectionTitle>
+              <section>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <SectionTitle icon={<FolderIcon className="h-5 w-5 fill-[#348953]" />}>
+                    Projetos cadastrados
+                  </SectionTitle>
+
+                  <Link
+                    to={`/editais/${id}/cadastrar-projeto`}
+                    className="inline-flex items-center gap-2 rounded-md bg-[#348953] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2C7245] hover:shadow-sm"
+                  >
+                    + Novo Projeto
+                  </Link>
+                </div>
 
               <div className="mt-6 rounded-md border border-borda bg-cinza px-6 py-6">
                 {carregandoProjetos ? (

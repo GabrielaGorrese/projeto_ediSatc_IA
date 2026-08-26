@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { apiFetch, API_URL } from "../api/client.js";
 
 const BG_GRADIENT =
-  "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
+  "linear-gradient(180deg, #1B4D3B 0%, #143A2D 100%)";
 
 const AREAS = [
   "Inovação",
@@ -80,7 +80,7 @@ export default function AreasInteressePage() {
       className="min-h-screen w-full flex items-center justify-center p-4 sm:p-8"
       style={{ background: BG_GRADIENT }}
     >
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
+      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-6xl rounded-xl bg-white px-12 py-10">
         <header className="text-center">
           <h1 className="text-2xl sm:text-3xl font-bold text-[#2F2F2F]">
             Área de interesse

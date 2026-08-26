@@ -108,7 +108,9 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
         </div>
       )}
 
+      
       <div className="flex items-center gap-4">
+        {/*
         <div className="relative" ref={msgRef}>
           <button
               type="button"
@@ -124,6 +126,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
               )}
           </button>
 
+          
           {msgAberto && (
             <div className="absolute right-0 top-full mt-2 z-50 w-112 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
               {mensagens.length === 0 ? (
@@ -160,7 +163,9 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
               </button>
             </div>
           )}
+          
         </div>
+        */}
 
         <div className="relative" ref={notifRef}>
           <button

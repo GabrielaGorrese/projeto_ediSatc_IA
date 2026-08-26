@@ -1,5 +1,5 @@
 # API web que lê os editais do banco e entrega em JSON para o front-end.
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Query, UploadFile, File
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -16,6 +16,7 @@ from datetime import date
 
 PASTA_UPLOADS = Path(__file__).parent / "uploads" / "projetos"
 PASTA_UPLOADS_PERFIL = Path(__file__).parent / "uploads" / "perfil"
+PASTA_UPLOADS_HISTORICO = Path(__file__).parent / "uploads" / "historico"
 
 app = FastAPI(title="API Editais PD&I")
 
@@ -230,6 +231,7 @@ class ProjetoAtualizar(BaseModel):
     previsao_inicio: Optional[date] = None
     previsao_termino: Optional[date] = None
     status: Optional[str] = None
+    usuario_id: Optional[int] = None
 
 
 class MembroCriar(BaseModel):
@@ -331,10 +333,6 @@ def remover_membro(projeto_id: int, membro_id: int):
 
 
 # --- Arquivos (sub-recurso de projetos) --------------------------------------
-# Observação: aqui só é registrada a referência do arquivo (nome/caminho/tamanho).
-# O upload físico do arquivo (salvar em disco/S3/etc.) depende de como seu
-# projeto trata uploads hoje — ajuste este endpoint para receber um
-# `UploadFile` do FastAPI se quiser fazer o upload nesta mesma chamada.
 
 class ArquivoCriar(BaseModel):
     nome_arquivo: str
@@ -424,6 +422,153 @@ def baixar_arquivo(projeto_id: int, arquivo_id: int):
 PASTA_FRONT = Path(__file__).parent.parent / "frontend"
 if PASTA_FRONT.is_dir():
     app.mount("/", StaticFiles(directory=PASTA_FRONT, html=True), name="frontend")
+
+# --- Histórico (sub-recurso de projetos) --------------------------------------
+
+class ComentarioCriar(BaseModel):
+    usuario_id: int
+    mensagem: str
+
+class RespostaCriar(BaseModel):
+    usuario_id: int
+    mensagem: str
+
+
+@app.get("/projetos/{projeto_id}/historico")
+async def obter_historico(projeto_id: int):
+    conn = conectar()
+    try:
+        if repositorio.buscar_projeto(conn, projeto_id) is None:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado")
+        return repositorio.listar_historico(conn, projeto_id)
+    finally:
+        conn.close()
+
+
+@app.post("/projetos/{projeto_id}/comentarios")
+async def enviar_comentario(
+    projeto_id: int,
+    usuario_id: int = Form(...),
+    mensagem: str = Form(...),
+    arquivo: Optional[UploadFile] = File(None),
+):
+    conn = conectar()
+    try:
+        if repositorio.buscar_projeto(conn, projeto_id) is None:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado")
+
+        if not mensagem.strip():
+            raise HTTPException(status_code=400, detail="Comentário não pode ser vazio")
+
+        if not repositorio.usuario_e_membro_ou_gerente(conn, projeto_id, usuario_id):
+            raise HTTPException(status_code=403, detail="Você não tem permissão para comentar neste projeto")
+
+        anexo_nome = anexo_caminho = anexo_tamanho = None
+        if arquivo is not None:
+            PASTA_UPLOADS_HISTORICO.mkdir(parents=True, exist_ok=True)
+            nome_no_disco = f"{uuid.uuid4().hex}_{arquivo.filename}"
+            caminho = PASTA_UPLOADS_HISTORICO / nome_no_disco
+            conteudo = await arquivo.read()
+            caminho.write_bytes(conteudo)
+            anexo_nome, anexo_caminho, anexo_tamanho = arquivo.filename, str(caminho), len(conteudo)
+
+        novo = repositorio.criar_comentario(
+            conn, projeto_id, usuario_id, mensagem.strip(), anexo_nome, anexo_caminho, anexo_tamanho
+        )
+        return {"id": novo["id"], "criado_em": novo["criado_em"], "anexo_nome": anexo_nome, "anexo_tamanho": anexo_tamanho}
+    finally:
+        conn.close()
+
+
+@app.post("/projetos/{projeto_id}/comentarios/{comentario_id}/resposta")
+async def enviar_resposta(
+    projeto_id: int,
+    comentario_id: int,
+    usuario_id: int = Form(...),
+    mensagem: str = Form(...),
+    arquivo: Optional[UploadFile] = File(None),
+):
+    conn = conectar()
+    try:
+        projeto = repositorio.buscar_projeto(conn, projeto_id)
+        if projeto is None:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado")
+
+        if not mensagem.strip():
+            raise HTTPException(status_code=400, detail="Resposta não pode ser vazia")
+
+        usuario = repositorio.buscar_usuario_por_id(conn, usuario_id)
+        if usuario is None:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+
+        eh_criador = usuario_id == projeto["solicitante_id"]
+        eh_gerente = usuario["cargo"] == "GERENTE"
+        if not (eh_criador or eh_gerente):
+            raise HTTPException(status_code=403, detail="Só o criador do projeto ou um gerente pode responder")
+
+        comentario = repositorio.buscar_item_historico(conn, comentario_id)
+        if comentario is None or comentario["projeto_id"] != projeto_id:
+            raise HTTPException(status_code=404, detail="Comentário não encontrado")
+        if comentario["tipo"] != "comentario":
+            raise HTTPException(status_code=400, detail="Só é possível responder a comentários")
+
+        anexo_nome = anexo_caminho = anexo_tamanho = None
+        if arquivo is not None:
+            PASTA_UPLOADS_HISTORICO.mkdir(parents=True, exist_ok=True)
+            nome_no_disco = f"{uuid.uuid4().hex}_{arquivo.filename}"
+            caminho = PASTA_UPLOADS_HISTORICO / nome_no_disco
+            conteudo = await arquivo.read()
+            caminho.write_bytes(conteudo)
+            anexo_nome, anexo_caminho, anexo_tamanho = arquivo.filename, str(caminho), len(conteudo)
+
+        nova = repositorio.criar_resposta(
+            conn, projeto_id, usuario_id, comentario_id, mensagem.strip(), anexo_nome, anexo_caminho, anexo_tamanho
+        )
+        return {"id": nova["id"], "criado_em": nova["criado_em"], "anexo_nome": anexo_nome, "anexo_tamanho": anexo_tamanho}
+    finally:
+        conn.close()
+
+
+@app.delete("/projetos/{projeto_id}/historico/{item_id}")
+async def excluir_comentario_ou_resposta(projeto_id: int, item_id: int, usuario_id: int = Query(...)):
+    conn = conectar()
+    try:
+        if repositorio.buscar_projeto(conn, projeto_id) is None:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado")
+
+        item = repositorio.buscar_item_historico(conn, item_id)
+        if item is None or item["projeto_id"] != projeto_id:
+            raise HTTPException(status_code=404, detail="Item não encontrado")
+        if item["tipo"] not in ("comentario", "resposta"):
+            raise HTTPException(status_code=400, detail="Este item não pode ser excluído")
+
+        usuario = repositorio.buscar_usuario_por_id(conn, usuario_id)
+        if usuario is None:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+
+        eh_dono = item["usuario_id"] == usuario_id
+        eh_gerente = usuario["cargo"] == "GERENTE"
+
+        if not (eh_dono or eh_gerente):
+            raise HTTPException(status_code=403, detail="Você não tem permissão para excluir este item")
+
+        removido_id = repositorio.excluir_item_historico(conn, projeto_id, item_id)
+        if removido_id is None:
+            raise HTTPException(status_code=404, detail="Item não encontrado")
+        return {"id": removido_id, "removido": True}
+    finally:
+        conn.close()
+
+@app.get("/projetos/{projeto_id}/historico/{item_id}/anexo")
+def baixar_anexo_historico(projeto_id: int, item_id: int):
+    conn = conectar()
+    try:
+        item = repositorio.buscar_item_historico(conn, item_id)
+        if item is None or item["projeto_id"] != projeto_id or not item.get("anexo_caminho"):
+            raise HTTPException(status_code=404, detail="Anexo não encontrado")
+        return FileResponse(item["anexo_caminho"], filename=item["anexo_nome"])
+    finally:
+        conn.close()
 
 
 # --- Notificações ------------------------------------------

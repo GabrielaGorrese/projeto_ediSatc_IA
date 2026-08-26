@@ -1,5 +1,10 @@
-import { useState } from "react";
-import { UserIcon, ShieldCheckIcon, ChatBubbleLeftRightIcon, ArrowUturnLeftIcon } from "@heroicons/react/24/solid";
+import { useState, useRef } from "react";
+import { Link } from "react-router-dom";
+import { API_URL } from "../api/client.js";
+import {
+  UserIcon, ShieldCheckIcon, ChatBubbleLeftRightIcon, ArrowUturnLeftIcon,
+  TrashIcon, PaperAirplaneIcon, PaperClipIcon, XMarkIcon, StarIcon,
+} from "@heroicons/react/24/solid";
 import AvisoVazio from "./AvisoVazio.jsx";
 
 const ICONE_CARGO = {
@@ -9,95 +14,243 @@ const ICONE_CARGO = {
 
 function formatarDataHora(dataISO) {
   return new Date(dataISO).toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
   });
 }
 
-function ItemEvento({ item }) {
+function formatarTamanho(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function AvatarUsuario({ usuarioId, nome, tamanho = "h-7 w-7" }) {
+  const [erro, setErro] = useState(false);
+
+  if (erro || !usuarioId) {
+    return (
+      <span className={`flex ${tamanho} shrink-0 items-center justify-center rounded-full bg-[#EEF1EC] text-xs font-bold text-[#348953]`}>
+        {nome?.charAt(0)?.toUpperCase() ?? "?"}
+      </span>
+    );
+  }
+
   return (
-    <div className="flex items-center gap-2 py-2 pl-1 text-xs text-gray-400">
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gray-300" />
-      <span>{item.mensagem}</span>
-      <span className="ml-auto shrink-0">{formatarDataHora(item.criado_em)}</span>
+    <img
+      src={`${API_URL}/usuarios/${usuarioId}/foto`}
+      alt={nome}
+      onError={() => setErro(true)}
+      className={`${tamanho} shrink-0 rounded-full object-cover`}
+    />
+  );
+}
+
+function CabecalhoAutor({ usuarioId, nome, cargo, usuarioLogadoId, autorProjetoId }) {
+  const ehAutorProjeto = usuarioId != null && usuarioId === autorProjetoId;
+  const IconeCargo = ICONE_CARGO[cargo] ?? UserIcon;
+  const destino = usuarioId === usuarioLogadoId ? "/perfil" : `/perfil/${usuarioId}`;
+
+  return (
+    <Link to={destino} className="flex cursor-pointer items-center gap-2 hover:opacity-80">
+      <AvatarUsuario usuarioId={usuarioId} nome={nome} />
+      <div>
+        <span className="text-sm font-semibold text-[#2C382D]">{nome}</span>
+        {ehAutorProjeto ? (
+          <span className="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-300/60 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+            <StarIcon className="h-3 w-3" />
+            AUTOR
+          </span>
+        ) : (
+          <span className="ml-2 inline-flex items-center gap-1 rounded-md border border-[#348953]/25 bg-[#348953]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#2C6B41]">
+            <IconeCargo className="h-3 w-3" />
+            {cargo}
+          </span>
+        )}
+      </div>
+    </Link>
+  );
+}
+
+function AnexoChip({ item, projetoId }) {
+  if (!item.anexo_nome) return null;
+  return (
+    <a
+      href={`${API_URL}/projetos/${projetoId}/historico/${item.id}/anexo`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-borda bg-cinza px-2 py-1 text-xs text-[#2C382D] hover:border-[#348953]"
+    >
+      <PaperClipIcon className="h-3.5 w-3.5 text-gray-400" />
+      <span className="truncate">{item.anexo_nome}</span>
+      {item.anexo_tamanho != null && (
+        <span className="text-gray-400">({formatarTamanho(item.anexo_tamanho)})</span>
+      )}
+    </a>
+  );
+}
+
+function CampoComentario({ placeholder, enviando, aoEnviar, aoCancelar, autoFoco = false }) {
+  const [texto, setTexto] = useState("");
+  const [arquivo, setArquivo] = useState(null);
+  const inputArquivoRef = useRef(null);
+
+  async function confirmar() {
+    if (!texto.trim()) return;
+    await aoEnviar(texto.trim(), arquivo);
+    setTexto("");
+    setArquivo(null);
+  }
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 border-b border-borda pb-1 transition focus-within:border-[#348953]">
+        <input
+          type="text"
+          autoFocus={autoFoco}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && confirmar()}
+          placeholder={placeholder}
+          className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm focus:outline-none"
+        />
+        <input
+          ref={inputArquivoRef}
+          type="file"
+          className="hidden"
+          onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+        />
+        <button
+          type="button"
+          onClick={() => inputArquivoRef.current?.click()}
+          className="shrink-0 cursor-pointer text-gray-400 transition hover:text-[#348953]"
+          title="Anexar arquivo"
+        >
+          <PaperClipIcon className="h-4.5 w-4.5" />
+        </button>
+        <button
+          type="button"
+          onClick={confirmar}
+          disabled={enviando || !texto.trim()}
+          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#348953] text-white transition hover:bg-[#2c7546] disabled:cursor-not-allowed disabled:opacity-40"
+          title="Enviar"
+        >
+          {enviando ? (
+            <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+          ) : (
+            <PaperAirplaneIcon className="h-3.5 w-3.5" />
+          )}
+        </button>
+      </div>
+
+      {arquivo && (
+        <div className="mt-2 flex items-center gap-2 text-xs text-gray-500">
+          <PaperClipIcon className="h-3.5 w-3.5" />
+          <span className="truncate">{arquivo.name}</span>
+          <button
+            type="button"
+            onClick={() => setArquivo(null)}
+            className="cursor-pointer text-gray-400 hover:text-[#c43114]"
+            title="Remover anexo"
+          >
+            <XMarkIcon className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {aoCancelar && (
+        <div className="mt-2 flex justify-end">
+          <button
+            type="button"
+            onClick={aoCancelar}
+            className="cursor-pointer rounded-md px-2 py-1 text-xs font-semibold text-gray-500 hover:bg-gray-100"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-function ItemComentario({ item, resposta, ehCriador, onResponder, enviandoResposta }) {
-  const [respondendo, setRespondendo] = useState(false);
-  const [textoResposta, setTextoResposta] = useState("");
-  const IconeCargo = ICONE_CARGO[item.usuario_cargo] ?? UserIcon;
+function ItemEvento({ item }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-[#348953]/30 bg-[#348953]/5 px-4 py-3">
+      <ShieldCheckIcon className="h-8 w-8 shrink-0 text-[#348953]" />
+      <span className="text-sm font-medium text-[#2C6B41]">{item.mensagem}</span>
+      <span className="ml-auto shrink-0 text-xs text-gray-400">{formatarDataHora(item.criado_em)}</span>
+    </div>
+  );
+}
 
-  async function confirmarResposta() {
-    if (!textoResposta.trim()) return;
-    await onResponder(item.id, textoResposta.trim());
-    setTextoResposta("");
-    setRespondendo(false);
+function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId, projetoId, autorProjetoId, onResponder, onExcluir, enviandoResposta }) {
+  const [respondendo, setRespondendo] = useState(false);
+  const [excluindoId, setExcluindoId] = useState(null);
+
+  const podeExcluirComentario = isGerente || item.usuario_id === usuarioLogadoId;
+  const podeExcluirResposta = resposta && (isGerente || resposta.usuario_id === usuarioLogadoId);
+
+  async function handleExcluir(itemId) {
+    if (!window.confirm("Excluir este item? Essa ação não pode ser desfeita.")) return;
+    setExcluindoId(itemId);
+    try {
+      await onExcluir(itemId);
+    } finally {
+      setExcluindoId(null);
+    }
   }
 
   return (
     <div className="rounded-lg border border-borda bg-white p-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EEF1EC] text-xs font-bold text-[#348953]">
-            {item.usuario_nome?.charAt(0)?.toUpperCase() ?? "?"}
-          </span>
-          <div>
-            <span className="text-sm font-semibold text-[#2C382D]">{item.usuario_nome}</span>
-            <span className="ml-2 inline-flex items-center gap-1 rounded-md border border-[#348953]/25 bg-[#348953]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#2C6B41]">
-              <IconeCargo className="h-3 w-3" />
-              {item.usuario_cargo}
-            </span>
-          </div>
-        </div>
-        <span className="shrink-0 text-xs text-gray-400">{formatarDataHora(item.criado_em)}</span>
-      </div>
-
-      <p className="mt-3 text-sm text-gray-700">{item.mensagem}</p>
-
-      {ehCriador && !resposta && (
-        <div className="mt-3">
-          {!respondendo ? (
+        <CabecalhoAutor
+          usuarioId={item.usuario_id}
+          nome={item.usuario_nome}
+          cargo={item.usuario_cargo}
+          usuarioLogadoId={usuarioLogadoId}
+          autorProjetoId={autorProjetoId}
+        />
+        <div className="flex shrink-0 items-center gap-3">
+          {ehCriador && !resposta && !respondendo && (
             <button
               type="button"
               onClick={() => setRespondendo(true)}
-              className="flex items-center gap-1 text-xs font-semibold text-[#348953] hover:underline"
+              className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#348953] hover:underline"
             >
               <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
               Responder
             </button>
-          ) : (
-            <div className="mt-2 flex flex-col gap-2">
-              <textarea
-                value={textoResposta}
-                onChange={(e) => setTextoResposta(e.target.value)}
-                rows={2}
-                placeholder="Escreva sua resposta..."
-                className="w-full rounded-md border border-borda p-2 text-sm focus:border-[#348953] focus:outline-none"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setRespondendo(false); setTextoResposta(""); }}
-                  className="rounded-md px-3 py-1.5 text-xs font-semibold text-gray-500 hover:bg-gray-100"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmarResposta}
-                  disabled={enviandoResposta || !textoResposta.trim()}
-                  className="rounded-md bg-[#348953] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2c7546] disabled:opacity-50"
-                >
-                  {enviandoResposta ? "Enviando..." : "Enviar"}
-                </button>
-              </div>
-            </div>
           )}
+          <span className="text-xs text-gray-400">{formatarDataHora(item.criado_em)}</span>
+          {podeExcluirComentario && (
+            <button
+              type="button"
+              onClick={() => handleExcluir(item.id)}
+              disabled={excluindoId === item.id}
+              className="cursor-pointer text-gray-300 transition hover:text-[#c43114] disabled:cursor-not-allowed disabled:opacity-50"
+              title="Excluir comentário"
+            >
+              <TrashIcon className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <p className="mt-3 text-sm text-gray-700">{item.mensagem}</p>
+      <AnexoChip item={item} projetoId={projetoId} />
+
+      {respondendo && (
+        <div className="mt-3">
+          <CampoComentario
+            placeholder="Escreva sua resposta..."
+            enviando={enviandoResposta}
+            autoFoco
+            aoCancelar={() => setRespondendo(false)}
+            aoEnviar={async (texto, arquivo) => {
+              await onResponder(item.id, texto, arquivo);
+              setRespondendo(false);
+            }}
+          />
         </div>
       )}
 
@@ -105,15 +258,32 @@ function ItemComentario({ item, resposta, ehCriador, onResponder, enviandoRespos
         <div className="mt-3 ml-6 rounded-lg border border-borda bg-cinza p-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <ArrowUturnLeftIcon className="h-3.5 w-3.5 text-gray-400" />
-              <span className="text-xs font-semibold text-[#2C382D]">{resposta.usuario_nome}</span>
-              <span className="rounded-md border border-[#348953]/25 bg-[#348953]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#2C6B41]">
-                autor do projeto
-              </span>
+              <ArrowUturnLeftIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+              <CabecalhoAutor
+                usuarioId={resposta.usuario_id}
+                nome={resposta.usuario_nome}
+                cargo={resposta.usuario_cargo}
+                usuarioLogadoId={usuarioLogadoId}
+                autorProjetoId={autorProjetoId}
+              />
             </div>
-            <span className="text-xs text-gray-400">{formatarDataHora(resposta.criado_em)}</span>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="text-xs text-gray-400">{formatarDataHora(resposta.criado_em)}</span>
+              {podeExcluirResposta && (
+                <button
+                  type="button"
+                  onClick={() => handleExcluir(resposta.id)}
+                  disabled={excluindoId === resposta.id}
+                  className="cursor-pointer text-gray-300 transition hover:text-[#c43114] disabled:cursor-not-allowed disabled:opacity-50"
+                  title="Excluir resposta"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                </button>
+              )}
+            </div>
           </div>
           <p className="mt-2 text-sm text-gray-700">{resposta.mensagem}</p>
+          <AnexoChip item={resposta} projetoId={projetoId} />
         </div>
       )}
     </div>
@@ -125,34 +295,38 @@ export default function SecaoHistorico({
   carregando,
   podeComentar,
   ehCriador,
+  isGerente,
+  usuarioLogadoId,
+  projetoId,
+  autorProjetoId,
   onComentar,
   onResponder,
+  onExcluir,
 }) {
-  const [novoComentario, setNovoComentario] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [enviandoResposta, setEnviandoResposta] = useState(false);
 
-  const comentarios = historico.filter((h) => h.tipo === "comentario");
+  const itensLinhaDoTempo = historico
+    .filter((h) => h.tipo === "evento" || h.tipo === "comentario")
+    .sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em));
+
   const respostasPorComentario = Object.fromEntries(
     historico.filter((h) => h.tipo === "resposta").map((r) => [r.resposta_a_id, r])
   );
-  const eventos = historico.filter((h) => h.tipo === "evento");
 
-  async function handleEnviarComentario() {
-    if (!novoComentario.trim()) return;
+  async function handleComentar(texto, arquivo) {
     setEnviando(true);
     try {
-      await onComentar(novoComentario.trim());
-      setNovoComentario("");
+      await onComentar(texto, arquivo);
     } finally {
       setEnviando(false);
     }
   }
 
-  async function handleResponder(comentarioId, mensagem) {
+  async function handleResponder(comentarioId, texto, arquivo) {
     setEnviandoResposta(true);
     try {
-      await onResponder(comentarioId, mensagem);
+      await onResponder(comentarioId, texto, arquivo);
     } finally {
       setEnviandoResposta(false);
     }
@@ -160,59 +334,46 @@ export default function SecaoHistorico({
 
   return (
     <div className="border-t border-borda pt-6">
-      <h3 className="flex items-center gap-2 text-lg font-bold text-[#2C382D]">
+      <h3 className="flex items-center gap-2 mt-2 text-lg font-bold text-[#2C382D]">
         <ChatBubbleLeftRightIcon className="h-5 w-5 text-[#348953]" />
         Histórico e comentários
       </h3>
 
-      {carregando ? (
-        <p className="mt-4 text-sm text-gray-400">Carregando histórico...</p>
-      ) : historico.length === 0 ? (
-        <AvisoVazio mensagem="Nenhuma atividade registrada ainda." iconClassName="mt-6 mb-4" />
-      ) : (
-        <div className="mt-4 flex flex-col gap-3 ">
-          {eventos.length > 0 && (
-            <div className="rounded-lg border border-borda bg-cinza px-3">
-              {eventos.map((ev) => (
-                <ItemEvento key={ev.id} item={ev} />
-              ))}
-            </div>
-          )}
-
-          
-
-          {comentarios.map((c) => (
-            <ItemComentario
-              key={c.id}
-              item={c}
-              resposta={respostasPorComentario[c.id]}
-              ehCriador={ehCriador}
-              onResponder={handleResponder}
-              enviandoResposta={enviandoResposta}
-            />
-          ))}
+      {podeComentar && (
+        <div className="mt-4">
+          <CampoComentario
+            placeholder="Escreva um comentário sobre o projeto..."
+            enviando={enviando}
+            aoEnviar={handleComentar}
+          />
         </div>
       )}
 
-      {podeComentar && (
-        <div className="mt-5 flex flex-col gap-2">
-          <textarea
-            value={novoComentario}
-            onChange={(e) => setNovoComentario(e.target.value)}
-            rows={3}
-            placeholder="Escreva um comentário sobre o projeto..."
-            className="w-full rounded-md border border-borda p-3 text-sm focus:border-[#348953] focus:outline-none"
-          />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleEnviarComentario}
-              disabled={enviando || !novoComentario.trim()}
-              className="rounded-md bg-[#348953] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2c7546] disabled:opacity-50"
-            >
-              {enviando ? "Enviando..." : "Comentar"}
-            </button>
-          </div>
+      {carregando ? (
+        <p className="mt-4 text-sm text-gray-400">Carregando histórico...</p>
+      ) : itensLinhaDoTempo.length === 0 ? (
+        <AvisoVazio mensagem="Nenhuma atividade registrada ainda." iconClassName="mt-6 mb-4" />
+      ) : (
+        <div className="mt-5 flex flex-col gap-3 rounded-md border border-borda bg-cinza p-4">
+          {itensLinhaDoTempo.map((item) =>
+            item.tipo === "evento" ? (
+              <ItemEvento key={item.id} item={item} />
+            ) : (
+              <ItemComentario
+                key={item.id}
+                item={item}
+                resposta={respostasPorComentario[item.id]}
+                ehCriador={ehCriador}
+                isGerente={isGerente}
+                usuarioLogadoId={usuarioLogadoId}
+                projetoId={projetoId}
+                autorProjetoId={autorProjetoId}
+                onResponder={handleResponder}
+                onExcluir={onExcluir}
+                enviandoResposta={enviandoResposta}
+              />
+            )
+          )}
         </div>
       )}
     </div>

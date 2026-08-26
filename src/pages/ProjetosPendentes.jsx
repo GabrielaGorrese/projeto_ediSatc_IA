@@ -305,9 +305,11 @@ export default function Projetos() {
             Organização
           </FiltroBotao>
 
+          {/*
           <FiltroBotao icon={<SortIcon />} ativo={!!filtroStatus} onClick={ciclarStatus}>
             {filtroStatus ?? "Status"}
           </FiltroBotao>
+          */}
 
           {temFiltro && (
             <FiltroBotao icon={<TrashIcon />} onClick={limparFiltros} className="ml-auto">

@@ -61,6 +61,7 @@ export default function ProjetoDetalhePage() {
 
   const ehCriadorDoProjeto = projeto?.solicitante_id === usuarioLocal.id;
   const podeComentar = isGerente || membros.some((m) => m.usuario_id === usuarioLocal.id);
+  const podeResponder = ehCriadorDoProjeto || isGerente;
 
   useEffect(() => {
     async function carregarHistorico() {
@@ -77,45 +78,74 @@ export default function ProjetoDetalhePage() {
     carregarHistorico();
   }, [id]);
 
-  async function handleComentar(mensagem) {
-    const novo = await apiFetch(`/projetos/${id}/comentarios`, {
+  async function handleComentar(mensagem, arquivo) {
+    const formData = new FormData();
+    formData.append("usuario_id", usuarioLocal.id);
+    formData.append("mensagem", mensagem);
+    if (arquivo) formData.append("arquivo", arquivo);
+
+    const resposta = await fetch(`${API_URL}/projetos/${id}/comentarios`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ usuario_id: usuarioLocal.id, mensagem }),
+      body: formData,
     });
+    if (!resposta.ok) throw new Error("Falha ao enviar comentário");
+    const novo = await resposta.json();
+
     setHistorico((prev) => [
       ...prev,
       {
         id: novo.id,
+        projeto_id: Number(id),
         tipo: "comentario",
         usuario_id: usuarioLocal.id,
         usuario_nome: usuarioLocal.nome,
         usuario_cargo: usuarioLocal.cargo,
         mensagem,
+        anexo_nome: novo.anexo_nome,
+        anexo_tamanho: novo.anexo_tamanho,
         criado_em: novo.criado_em,
       },
     ]);
   }
 
-  async function handleResponder(comentarioId, mensagem) {
-    const nova = await apiFetch(`/projetos/${id}/comentarios/${comentarioId}/resposta`, {
+  async function handleResponder(comentarioId, mensagem, arquivo) {
+    const formData = new FormData();
+    formData.append("usuario_id", usuarioLocal.id);
+    formData.append("mensagem", mensagem);
+    if (arquivo) formData.append("arquivo", arquivo);
+
+    const resposta = await fetch(`${API_URL}/projetos/${id}/comentarios/${comentarioId}/resposta`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ usuario_id: usuarioLocal.id, mensagem }),
+      body: formData,
     });
+    if (!resposta.ok) throw new Error("Falha ao enviar resposta");
+    const nova = await resposta.json();
+
     setHistorico((prev) => [
       ...prev,
       {
         id: nova.id,
+        projeto_id: Number(id),
         tipo: "resposta",
         resposta_a_id: comentarioId,
         usuario_id: usuarioLocal.id,
         usuario_nome: usuarioLocal.nome,
         usuario_cargo: usuarioLocal.cargo,
         mensagem,
+        anexo_nome: nova.anexo_nome,
+        anexo_tamanho: nova.anexo_tamanho,
         criado_em: nova.criado_em,
       },
     ]);
+  }
+
+  async function handleExcluirItemHistorico(itemId) {
+    await apiFetch(`/projetos/${id}/historico/${itemId}?usuario_id=${usuarioLocal.id}`, {
+      method: "DELETE",
+    });
+    setHistorico((prev) =>
+      prev.filter((h) => h.id !== itemId && h.resposta_a_id !== itemId)
+    );
   }
 
   useEffect(() => {
@@ -141,7 +171,7 @@ export default function ProjetoDetalhePage() {
       await apiFetch(`/projetos/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "aprovado" }),
+        body: JSON.stringify({ status: "aprovado", usuario_id: usuarioLocal.id }),
       });
       setProjeto((prev) => ({ ...prev, status: "aprovado" }));
     } catch (err) {
@@ -400,11 +430,16 @@ export default function ProjetoDetalhePage() {
                 historico={historico}
                 carregando={carregandoHistorico}
                 podeComentar={podeComentar}
-                ehCriador={ehCriadorDoProjeto}
+                ehCriador={podeResponder}
+                isGerente={isGerente}
+                usuarioLogadoId={usuarioLocal.id}
+                projetoId={id}
+                autorProjetoId={projeto?.solicitante_id}
                 onComentar={handleComentar}
                 onResponder={handleResponder}
+                onExcluir={handleExcluirItemHistorico}
               />
-
+              
               <div className="flex items-center justify-between gap-2 border-t border-borda pt-6">
                 <span className="text-sm text-gray-700">
                   Solicitante: <span className="font-semibold text-[#2C382D]">{projeto.solicitante_nome || "—"}</span>

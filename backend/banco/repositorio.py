@@ -226,9 +226,20 @@ def criar_projeto(conn, projeto):
         "edital_id": projeto["edital_id"],
         "usuario_id": projeto["usuario_id"],
     }
-    with conn.cursor() as cur:
+    with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(sql, params)
-        novo_id = cur.fetchone()[0]
+        novo_id = cur.fetchone()["id"]
+
+        # --- NOVO: busca o nome do solicitante e registra o evento ---
+        cur.execute("SELECT nome FROM usuarios WHERE id = %s", (projeto["solicitante_id"],))
+        solicitante = cur.fetchone()
+        nome_solicitante = solicitante["nome"] if solicitante else "alguém"
+
+        cur.execute(
+            """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem)
+               VALUES (%s, 'evento', %s, %s)""",
+            (novo_id, projeto["solicitante_id"], f"Projeto criado por {nome_solicitante}.")
+        )
     conn.commit()
     return novo_id
 
@@ -308,6 +319,7 @@ def atualizar_projeto(conn, projeto_id, dados):
     campos_permitidos = {
         "nome", "descricao", "solicitante", "coordenador", "valor", "previsao_inicio", "previsao_termino", "status"
     }
+    usuario_id_ator = dados.get("usuario_id")  # não faz parte de campos_permitidos, então não vai pro UPDATE
     atualizacoes = {k: v for k, v in dados.items() if k in campos_permitidos and v is not None}
     if not atualizacoes:
         return buscar_projeto(conn, projeto_id)
@@ -325,6 +337,21 @@ def atualizar_projeto(conn, projeto_id, dados):
                 cur.execute(
                     "INSERT INTO notificacoes (usuario_id, projeto_id, mensagem) VALUES (%s, %s, %s)",
                     (projeto["solicitante_id"], projeto_id, f"Parabéns! Seu projeto **{projeto['nome']}** foi aprovado."),
+                )
+            # --- NOVO: registra o evento no histórico ---
+            if projeto and atualizacoes.get("status") in ("aprovado", "arquivado"):
+                nome_ator = "um gerente"
+                if usuario_id_ator:
+                    cur.execute("SELECT nome FROM usuarios WHERE id = %s", (usuario_id_ator,))
+                    linha_usuario = cur.fetchone()
+                    if linha_usuario:
+                        nome_ator = linha_usuario["nome"]
+
+                acao = "aprovado" if atualizacoes["status"] == "aprovado" else "arquivado"
+                cur.execute(
+                    """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem)
+                       VALUES (%s, 'evento', %s, %s)""",
+                    (projeto_id, usuario_id_ator, f"Projeto {acao} por {nome_ator}.")
                 )
         conn.commit()
         return projeto["id"] if projeto else None
@@ -440,6 +467,91 @@ def remover_arquivo(conn, projeto_id, arquivo_id):
         cur.execute(
             "DELETE FROM projeto_arquivos WHERE id = %s AND projeto_id = %s RETURNING id",
             (arquivo_id, projeto_id),
+        )
+        linha = cur.fetchone()
+    conn.commit()
+    return linha[0] if linha else None
+
+# ---------------------------------------------------------------------------
+# Histórico do projeto (sub-recurso de projetos)
+# ---------------------------------------------------------------------------
+
+def listar_historico(conn, projeto_id: int):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            SELECT h.id, h.projeto_id, h.tipo, h.mensagem, h.resposta_a_id, h.criado_em,
+                   h.anexo_nome, h.anexo_tamanho,
+                   u.id AS usuario_id, u.nome AS usuario_nome, u.cargo AS usuario_cargo
+            FROM projeto_historico h
+            LEFT JOIN usuarios u ON u.id = h.usuario_id
+            WHERE h.projeto_id = %s
+            ORDER BY h.criado_em ASC
+            """,
+            (projeto_id,)
+        )
+        return cur.fetchall()
+
+
+def registrar_evento(conn, projeto_id: int, mensagem: str, usuario_id: int | None = None):
+    with conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem)
+               VALUES (%s, 'evento', %s, %s)""",
+            (projeto_id, usuario_id, mensagem)
+        )
+    conn.commit()
+
+
+def criar_comentario(conn, projeto_id, usuario_id, mensagem, anexo_nome=None, anexo_caminho=None, anexo_tamanho=None):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem, anexo_nome, anexo_caminho, anexo_tamanho)
+               VALUES (%s, 'comentario', %s, %s, %s, %s, %s) RETURNING id, criado_em""",
+            (projeto_id, usuario_id, mensagem, anexo_nome, anexo_caminho, anexo_tamanho)
+        )
+        resultado = cur.fetchone()
+    conn.commit()
+    return resultado
+
+
+def criar_resposta(conn, projeto_id, usuario_id, comentario_id, mensagem, anexo_nome=None, anexo_caminho=None, anexo_tamanho=None):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem, resposta_a_id, anexo_nome, anexo_caminho, anexo_tamanho)
+               VALUES (%s, 'resposta', %s, %s, %s, %s, %s, %s) RETURNING id, criado_em""",
+            (projeto_id, usuario_id, mensagem, comentario_id, anexo_nome, anexo_caminho, anexo_tamanho)
+        )
+        resultado = cur.fetchone()
+    conn.commit()
+    return resultado
+
+
+def buscar_item_historico(conn, item_id: int):
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT * FROM projeto_historico WHERE id = %s", (item_id,))
+        return cur.fetchone()
+
+
+def usuario_e_membro_ou_gerente(conn, projeto_id: int, usuario_id: int) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT 1 FROM usuarios WHERE id = %s AND cargo = 'GERENTE'
+            UNION
+            SELECT 1 FROM projeto_membros WHERE projeto_id = %s AND usuario_id = %s
+            """,
+            (usuario_id, projeto_id, usuario_id)
+        )
+        return cur.fetchone() is not None
+
+def excluir_item_historico(conn, projeto_id: int, item_id: int):
+    with conn.cursor() as cur:
+        cur.execute(
+            """DELETE FROM projeto_historico
+               WHERE id = %s AND projeto_id = %s AND tipo IN ('comentario', 'resposta')
+               RETURNING id""",
+            (item_id, projeto_id)
         )
         linha = cur.fetchone()
     conn.commit()
