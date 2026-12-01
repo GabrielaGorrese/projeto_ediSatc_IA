@@ -1,3 +1,5 @@
+import { EsqueletoLista } from "../components/Esqueleto.jsx";
+import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
@@ -7,6 +9,7 @@ import AvisoVazio from "../components/AvisoVazio.jsx";
 import { apiFetch } from "../api/client.js";
 
 export default function MeusProjetos() {
+  useTitulo("Meus projetos");
     const [comoSolicitante, setComoSolicitante] = useState([]);
     const [comoMembro, setComoMembro] = useState([]);
     const [carregando, setCarregando] = useState(true);
@@ -33,7 +36,7 @@ export default function MeusProjetos() {
         <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
             <Header modo="voltar"/>
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-3xl font-bold tracking-tight text-[#2C382D] mb-3">Meus projetos</h2>
+                <h2 className="text-3xl font-bold tracking-tight text-texto mb-3">Meus projetos</h2>
             </div>
 
             <div className="mt-4">
@@ -41,7 +44,7 @@ export default function MeusProjetos() {
                 <h2 className="text-lg text-gray-500 mb-4">Como solicitante</h2>
                     <ul className="grid grid-cols-2 gap-2">
                         {carregando ? (
-                            <p className="col-span-2 text-center text-xs text-gray-400">Carregando...</p>
+                            <EsqueletoLista linhas={2} className="col-span-2" />
                         ) : comoSolicitante.length === 0 ? (
                             <>
                                 <AvisoVazio mensagem="Nenhum projeto encontrado." />
@@ -51,12 +54,12 @@ export default function MeusProjetos() {
                                 <li key={p.id} className="flex items-center justify-between gap-2">
                                     <Link
                                     to={`/projetos/${p.id}`}
-                                    className="h-16 flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer rounded-lg border border-borda bg-[#FFFFFF] px-3 py-2 hover:border-[#348953] hover:shadow-sm transition"
+                                    className="h-16 flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer rounded-lg border border-borda bg-white px-3 py-2 hover:border-primaria hover:shadow-sm transition"
                                     >
                                     <span className="flex items-center w-86 gap-2 min-w-0">
-                                        <FolderIcon className="mx-1 size-6 shrink-0 text-[#B1B1B1]" />
+                                        <FolderIcon className="mx-1 size-6 shrink-0 text-icone" />
                                         <span className="min-w-0 flex-1">
-                                        <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">{p.nome}</p>
+                                        <p className="line-clamp-2 text-sm font-semibold text-texto">{p.nome}</p>
                                         <p className="text-xs text-gray-500">
                                             {new Date(p.criado_em).toLocaleDateString("pt-BR")}
                                         </p>
@@ -64,7 +67,7 @@ export default function MeusProjetos() {
                                     </span>
 
                                     <span className="flex w-56 items-center justify-end gap-2">
-                                        <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
+                                        <ChevronRightIcon className="h-4 w-4 text-icone" />
                                     </span>
                                     </Link>
                                 </li>
@@ -77,7 +80,7 @@ export default function MeusProjetos() {
                 <h2 className="text-lg text-gray-500 mb-4">Como membro</h2>
                     <ul className="grid grid-cols-2 gap-2">
                         {carregando ? (
-                            <p className="col-span-2 text-center text-xs text-gray-400">Carregando...</p>
+                            <EsqueletoLista linhas={2} className="col-span-2" />
                         ) : comoMembro.length === 0 ? (
                             <>
                                 <AvisoVazio mensagem="Nenhum projeto encontrado." />
@@ -87,12 +90,12 @@ export default function MeusProjetos() {
                                 <li key={p.id} className="flex items-center justify-between gap-2">
                                     <Link
                                     to={`/projeto/${p.id}`}
-                                    className="h-18 flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer rounded-lg border border-borda bg-[#FFFFFF] px-3 py-2 hover:border-[#348953] hover:shadow-sm transition"
+                                    className="h-18 flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer rounded-lg border border-borda bg-white px-3 py-2 hover:border-primaria hover:shadow-sm transition"
                                     >
                                     <span className="flex items-center w-86 gap-2 min-w-0">
-                                        <FolderIcon className="mx-1 size-6 shrink-0 text-[#B1B1B1]" />
+                                        <FolderIcon className="mx-1 size-6 shrink-0 text-icone" />
                                         <span className="min-w-0 flex-1">
-                                        <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">{p.nome}</p>
+                                        <p className="line-clamp-2 text-sm font-semibold text-texto">{p.nome}</p>
                                         <p className="text-xs text-gray-500">
                                             {new Date(p.criado_em).toLocaleDateString("pt-BR")}
                                         </p>
@@ -100,7 +103,7 @@ export default function MeusProjetos() {
                                     </span>
 
                                     <span className="flex w-56 items-center justify-end gap-2">
-                                        <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
+                                        <ChevronRightIcon className="h-4 w-4 text-icone" />
                                     </span>
                                     </Link>
                                 </li>

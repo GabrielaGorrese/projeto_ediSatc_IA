@@ -3,60 +3,29 @@ import { Link, useParams } from "react-router-dom";
 import { apiFetch, API_URL } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import {  PaperClipIcon  } from "@heroicons/react/24/outline";
-import { UserCircleIcon, ChevronRightIcon, DocumentIcon, FolderIcon, CreditCardIcon, InformationCircleIcon, ClockIcon, UsersIcon } from "@heroicons/react/24/solid";
-
-const BG_GRADIENT =
-  "linear-gradient(180deg, #DCFF7C 0%, #80CC71 12%, #15685A 85%, #14565D 98%)";
-
-function parseData(valor) {
-  if (!valor || valor === "--") return null;
-  const m = String(valor).match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  const d = new Date(valor);
-  return isNaN(d) ? null : d;
-}
+import useTitulo from "../hooks/useTitulo.js";
+import { AvisoPrazoSubmissao, CategoriaTag } from "../components/EditalCard.jsx";
+import Secao, { CabecalhoPagina, BOTAO } from "../components/Secao.jsx";
+import Selo, { SeloStatusProjeto } from "../components/Selo.jsx";
+import { EsqueletoPagina, EsqueletoLista } from "../components/Esqueleto.jsx";
+import { PaperClipIcon, ArrowTopRightOnSquareIcon, FolderPlusIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import { UserCircleIcon, ChevronRightIcon, FolderIcon } from "@heroicons/react/24/solid";
 
 function FotoUsuario({ userId, nome }) {
   const [erro, setErro] = useState(false);
 
   if (!userId || erro) {
-    return <UserCircleIcon className="h-6 w-6 text-[#B1B1B1]" />;
+    return <UserCircleIcon className="h-6 w-6 text-icone" />;
   }
 
   return (
-    <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+    <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-avatar">
       <img
         src={`${API_URL}/usuarios/${userId}/foto`}
         alt={nome}
-        className="h-full w-full object-cover"
+        className="bg-primaria-fundo h-full w-full object-cover"
         onError={() => setErro(true)}
       />
-    </span>
-  );
-}
-
-function formatarData(valor) {
-  if (!valor || valor === "--") return "—";
-  const m = String(valor).match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  if (m) return `${m[1]}/${m[2]}/${m[3]}`;
-  const d = new Date(valor);
-  return isNaN(d) ? "—" : d.toLocaleDateString("pt-BR");
-}
-
-function SectionTitle({ icon, children }) {
-  return (
-    <h2 className="flex items-center gap-2.5 text-xl font-bold text-[#2C382D] sm:text-2xl">
-      <span className="shrink-0">{icon}</span>
-      {children}
-    </h2>
-  );
-}
-
-function CategoriaTag({ children }) {
-  return (
-    <span className="inline-block rounded border border-[#4DB577] bg-[#C0E5BA]/25 px-4 py-2 text-sm font-bold tracking-wide text-[#348953]">
-      {children}
     </span>
   );
 }
@@ -84,18 +53,29 @@ function parsePrazos(resumo) {
 
 export default function EditalDetalhePage() {
   const { id } = useParams();
+  const isGerente = useMemo(() => JSON.parse(localStorage.getItem("usuario") || "{}").cargo === "GERENTE", []);
   const [edital, setEdital] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
   const [projetos, setProjetos] = useState([]);
   const [carregandoProjetos, setCarregandoProjetos] = useState(true);
+  const [arquivos, setArquivos] = useState([]);
 
   useEffect(() => {
-    apiFetch(`/editais/${id}`)
+    // conta a visualização para os indicadores de engajamento do dashboard
+    const usuarioId = JSON.parse(localStorage.getItem("usuario") || "{}").id;
+    apiFetch(`/editais/${id}${usuarioId ? `?usuario_id=${usuarioId}&visualizacao=true` : ""}`)
       .then(setEdital)
       .catch((err) => setErro(err.message))
       .finally(() => setCarregando(false));
+  }, [id]);
+
+  // arquivos complementares anexados pelos gerentes na triagem (opcionais)
+  useEffect(() => {
+    apiFetch(`/editais/${id}/arquivos`)
+      .then(setArquivos)
+      .catch(() => setArquivos([]));
   }, [id]);
 
   // Busca todos os projetos e filtra os que pertencem a este edital
@@ -131,212 +111,181 @@ export default function EditalDetalhePage() {
 
   const prazos = edital?.resumo_prazos ? parsePrazos(edital.resumo_prazos) : [];
 
-  return (
-    <div className="flex h-screen overflow-hidden" style={{ background: '#fff' }}>
-      <SideBar className="h-full flex-shrink-0"/>
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <Header modo="voltar"/>
+  useTitulo(edital ? (edital.codigo ? `Edital N° ${edital.codigo}` : edital.titulo) : "Edital");
 
-        {carregando && (
-          <p className="mt-12 text-center text-gray-500">Carregando edital...</p>
-        )}
+  const submissoesAbertas = edital?.submissoes_abertas !== false;
+  const perfis = Array.isArray(edital?.pesquisadores_necessarios) ? edital.pesquisadores_necessarios : [];
+
+  return (
+    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
+      <SideBar className="h-full flex-shrink-0" />
+      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
+        <Header modo="voltar" voltarPara="/editais-abertos" />
+
+        {carregando && <EsqueletoPagina secoes={4} />}
 
         {erro && (
-          <p className="mt-12 text-center text-red-600">{erro}</p>
+          <div className="mt-12 text-center">
+            <p className="text-red-600">{erro}</p>
+            <Link to="/editais-abertos" className="mt-4 inline-block text-sm font-semibold text-primaria hover:underline">
+              Ver todos os editais
+            </Link>
+          </div>
         )}
 
         {edital && (
           <>
-            <header className="mt-8">
-              <h1 className="text-3xl font-bold tracking-tight uppercase leading-snug text-[#2C382D]">
-                {edital.titulo}
-              </h1>
-              {edital.organizacao && (
-                <p className="mt-2 text-sm font-semibold text-[#348953]">
-                  {edital.organizacao}
-                </p>
-              )}
-              {(edital.resumo || edital.objetivo_principal) && (
-                <p className="mt-4 max-w-3xl text-sm leading-relaxed text-gray-500">
-                  {edital.resumo || edital.objetivo_principal}
-                </p>
-              )}
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                {Array.isArray(edital.tags) &&
-                  edital.tags.map((tag, i) => (
-                    <CategoriaTag key={i}>{tag}</CategoriaTag>
-                  ))}
-              </div>
-            </header>
+            <CabecalhoPagina
+              antes={
+                <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                  {edital.organizacao && <span className="font-semibold text-primaria">{edital.organizacao}</span>}
+                  {edital.codigo && <Selo tom="neutro">N° {edital.codigo}</Selo>}
+                </div>
+              }
+              titulo={edital.titulo}
+              descricao={edital.resumo || edital.objetivo_principal}
+            >
+              <AvisoPrazoSubmissao edital={edital} detalhado className="mt-4 w-fit text-sm" />
 
-            {prazos.length > 0 && (
-              <>
-                <div className="my-8 border-t border-borda" />
-                <section>
-                  <SectionTitle icon={<ClockIcon className="h-5 w-5 fill-[#348953]" />}>
-                    Prazos importantes
-                  </SectionTitle>
-                  <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
-                    {prazos.map((p, i) => (
-                      <div
-                        key={i}
-                        className="rounded-md border border-borda bg-cinza px-5 py-5 text-center"
-                      >
-                        <p className="text-sm text-gray-500">{p.label}</p>
-                        <p className="mt-1 text-xl font-bold text-[#313B31]">{p.data}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              </>
+              {Array.isArray(edital.tags) && edital.tags.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {edital.tags.map((tag) => (
+                    <CategoriaTag key={tag}>{tag}</CategoriaTag>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-5 flex flex-wrap gap-3">
+                {submissoesAbertas && (
+                  <Link to={`/editais/${id}/cadastrar-projeto`} className={BOTAO.primario}>
+                    <FolderPlusIcon className="h-4 w-4" />
+                    Cadastrar projeto
+                  </Link>
+                )}
+                {edital.edital_link && (
+                  <a href={edital.edital_link} target="_blank" rel="noopener noreferrer" className={BOTAO.secundario}>
+                    <ArrowTopRightOnSquareIcon className="h-4 w-4" />
+                    Abrir o PDF do edital
+                  </a>
+                )}
+                {edital.pagina_link && (
+                  <a href={edital.pagina_link} target="_blank" rel="noopener noreferrer" className={BOTAO.neutro}>
+                    <ArrowTopRightOnSquareIcon className="h-4 w-4" />
+                    Página na agência
+                  </a>
+                )}
+                {isGerente && (
+                  <Link to={`/editais/${id}/editar`} className={BOTAO.neutro}>
+                    <PencilSquareIcon className="h-4 w-4" />
+                    Editar edital
+                  </Link>
+                )}
+              </div>
+            </CabecalhoPagina>
+
+            {(prazos.length > 0 || financiamento) && (
+              <Secao titulo="Prazos e financiamento">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {prazos.map((p) => (
+                    <div key={p.label} className="rounded-lg border border-borda bg-white px-4 py-4">
+                      <p className="text-xs text-gray-500">{p.label}</p>
+                      <p className="mt-1 text-lg font-bold text-texto">{p.data}</p>
+                    </div>
+                  ))}
+                  {financiamento && (
+                    <div className="rounded-lg border border-borda bg-white px-4 py-4">
+                      <p className="text-xs text-gray-500">Financiamento</p>
+                      <p className="mt-1 text-lg font-bold text-texto">{financiamento}</p>
+                    </div>
+                  )}
+                </div>
+              </Secao>
             )}
 
             {infos.length > 0 && (
-              <>
-                <div className="my-8 border-t border-borda" />
-                <section>
-                  <SectionTitle icon={<InformationCircleIcon className="h-5 w-5 fill-[#348953]" />}>
-                    Informações adicionais
-                  </SectionTitle>
-
-                  <div className="mt-6 columns-1 md:columns-2 gap-x-12">
-                  {infos.map((info, i) => (
-                    <div key={i} className="mb-5 flex gap-3 break-inside-avoid">
-                      <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#348953]" />
-                      <p className="text-sm text-justify leading-relaxed text-gray-600">
-                        <span className="font-bold text-[#313B31]">{info.titulo}:</span>{" "}
-                        {info.texto}
-                      </p>
+              <Secao titulo="Informações do edital" descricao="Resumo gerado por IA e revisado na triagem.">
+                <dl className="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-2">
+                  {infos.map((info) => (
+                    <div key={info.titulo}>
+                      <dt className="text-sm font-semibold text-texto">{info.titulo}</dt>
+                      <dd className="mt-1 whitespace-pre-line text-sm leading-relaxed text-gray-600">{info.texto}</dd>
                     </div>
                   ))}
-                </div>
-                </section>
-              </>
+                </dl>
+              </Secao>
             )}
 
-            {Array.isArray(edital.pesquisadores_necessarios) &&
-              edital.pesquisadores_necessarios.length > 0 && (
-                <>
-                  <div className="my-8 border-t border-borda" />
-                  <section>
-                    <SectionTitle icon={<UsersIcon className="h-5 w-5 fill-[#348953]" />}>
-                      Perfis necessários
-                    </SectionTitle>
-                    <ul className="mt-6 space-y-3">
-                      {edital.pesquisadores_necessarios.map((perfil, i) => (
-                        <li key={i} className="flex gap-3">
-                          <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#348953]" />
-                          <p className="text-sm leading-relaxed text-gray-600">{perfil}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                </>
-              )}
-
-            {(edital.resumo_prazos || edital.edital_link) && (
-              <>
-                <div className="my-8 border-t border-borda" />
-                <div className="grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-2">
-                  {edital.resumo_prazos && (
-                    <section className="flex flex-col">
-                      <SectionTitle icon={<CreditCardIcon className="h-5 w-5 fill-[#348953]" />}>
-                        Financiamento
-                      </SectionTitle>
-                      <div className="flex flex-1 items-baseline gap-2 mt-6 rounded-md border border-borda bg-cinza px-8 py-6">
-                        <p className="mt-1 text-3xl font-bold text-[#313B31]">{edital.financiamento}</p>
-                        <p className="text-xs text-gray-500">em recursos disponibilizados</p>
-                      </div>
-                    </section>
-                  )}
-
-                  {edital.edital_link && (
-                    <section className="flex flex-col">
-                      <SectionTitle icon={<DocumentIcon className="h-5 w-5 fill-[#348953]" />}>
-                        Documento
-                      </SectionTitle>
-
-                      <div className="mt-6 flex flex-1 flex-col justify-center rounded-md border border-borda bg-cinza px-4 py-4">
-                        <a
-                          href={edital.edital_link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
-                        >
-                          <PaperClipIcon className="h-4 w-4 shrink-0 text-[#B1B1B1]" />
-                          <span className="min-w-0 flex-1">
-                            <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">
-                              Edital
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {edital.edital_link.length > 30
-                                ? `${edital.edital_link.slice(0, 30)}...`
-                                : edital.edital_link}
-                            </p>
-                          </span>
-                          <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
-                        </a>
-                      </div>
-                    </section>
-                  )}
-                </div>
-              </>
+            {perfis.length > 0 && (
+              <Secao titulo="Perfis de pesquisadores necessários">
+                <ul className="space-y-2">
+                  {perfis.map((perfil) => (
+                    <li key={perfil} className="flex gap-3">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primaria" />
+                      <p className="text-sm leading-relaxed text-gray-600">{perfil}</p>
+                    </li>
+                  ))}
+                </ul>
+              </Secao>
             )}
 
-            <div className="my-8 border-t border-borda" />
-              <section>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <SectionTitle icon={<FolderIcon className="h-5 w-5 fill-[#348953]" />}>
-                    Projetos cadastrados
-                  </SectionTitle>
-
-                  <Link
-                    to={`/editais/${id}/cadastrar-projeto`}
-                    className="inline-flex items-center gap-2 rounded-md bg-[#348953] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2C7245] hover:shadow-sm"
-                  >
-                    + Novo Projeto
-                  </Link>
-                </div>
-
-              <div className="mt-6 rounded-md border border-borda bg-cinza px-6 py-6">
-                {carregandoProjetos ? (
-                  <p className="text-sm text-gray-400">Carregando projetos...</p>
-                ) : projetosDoEdital.length === 0 ? (
-                  <p className="text-sm text-gray-400">Nenhum projeto cadastrado ainda.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {projetosDoEdital.map((p) => (
-                      <li
-                        key={p.id}
-                        className="relative flex justify-between rounded-lg border border-borda bg-white px-3 py-2 transition hover:border-[#348953] hover:shadow-sm hover:cursor-pointer"
+            {arquivos.length > 0 && (
+              <Secao titulo="Arquivos complementares" descricao="Anexados pelos gerentes durante a triagem.">
+                <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {arquivos.map((a) => (
+                    <li key={a.id}>
+                      <a
+                        href={`${API_URL}/editais/${id}/arquivos/${a.id}/download`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2 text-sm text-texto hover:border-primaria"
                       >
-                        <Link to={`/projetos/${p.id}`} className="absolute inset-0 z-10" />
+                        <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
+                        <span className="min-w-0 flex-1 truncate font-semibold">{a.nome_arquivo}</span>
+                        <ChevronRightIcon className="h-4 w-4 text-icone" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </Secao>
+            )}
 
-                        <span className="flex w-212 items-center gap-2 min-w-0">
-                          <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
-                          <span className="min-w-0 flex-1">
-                            <p className="line-clamp-2 text-sm font-semibold text-[#2C382D]">
-                              {p.nome}
-                            </p>
-                            <p className="text-xs text-gray-500">
+            <Secao
+              titulo="Projetos cadastrados"
+              acao={!submissoesAbertas && <Selo tom="neutro">Submissões encerradas</Selo>}
+            >
+              {carregandoProjetos ? (
+                <EsqueletoLista linhas={2} />
+              ) : projetosDoEdital.length === 0 ? (
+                <p className="text-sm text-gray-500">Nenhum projeto cadastrado ainda.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {projetosDoEdital.map((p) => (
+                    <li key={p.id}>
+                      <Link
+                        to={`/projetos/${p.id}`}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-borda bg-white px-3 py-2 transition hover:border-primaria"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <FolderIcon className="h-5 w-5 shrink-0 text-icone" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-texto">{p.nome}</span>
+                            <span className="text-xs text-gray-500">
                               {new Date(p.criado_em).toLocaleDateString("pt-BR")}
-                            </p>
+                            </span>
                           </span>
                         </span>
-
-                        <span className="flex w-72 items-center justify-end gap-2">
-                          <p className="text-xs text-gray-500">{p.solicitante}</p>
-                          <FotoUsuario userId={p.solicitante_id} nome={p.solicitante} />
-                          <ChevronRightIcon className="h-4 w-4 text-[#B1B1B1]" />
+                        <span className="flex shrink-0 items-center gap-2">
+                          <SeloStatusProjeto status={p.status} />
+                          <span className="hidden text-xs text-gray-500 sm:inline">{p.solicitante_nome}</span>
+                          <FotoUsuario userId={p.solicitante_id} nome={p.solicitante_nome} />
+                          <ChevronRightIcon className="h-4 w-4 text-icone" />
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-
-            <div className="mt-8 border-t border-borda" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Secao>
           </>
         )}
       </main>

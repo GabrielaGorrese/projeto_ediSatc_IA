@@ -1,9 +1,12 @@
+import { avisar } from "./Avisos.jsx";
 import { apiFetch } from "../api/client.js";
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, ArchiveBoxIcon, TrashIcon, CalendarIcon, ArrowUturnLeftIcon } from "@heroicons/react/24/solid";
+import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, TrashIcon, CalendarIcon, ClockIcon, PencilSquareIcon } from "@heroicons/react/24/solid";
 import PerguntaModal from "./PerguntaModal";
+import IdentificacaoEdital from "./IdentificacaoEdital.jsx";
+import Selo, { tomDoPrazo, classesDoTom } from "./Selo.jsx";
 
 function parseData(valor) {
   if (!valor || valor === "--") return null;
@@ -35,15 +38,6 @@ function diasRestantes(prazoFinal) {
   return diff;
 }
 
-function corUrgencia(dias, isarquivado) {
-  if (isarquivado) return { badge: "text-gray-600 bg-gray-100", dot: "bg-gray-400" };
-  if (dias === null) return { badge: "text-gray-600 bg-gray-100", dot: "bg-gray-400" };
-  if (dias < 0) return { badge: "text-red-800 bg-red-50", dot: "bg-red-500" };
-  if (dias <= 5) return { badge: "text-red-800 bg-red-50", dot: "bg-red-500" };
-  if (dias <= 15) return { badge: "text-amber-800 bg-amber-50", dot: "bg-amber-500" };
-  return { badge: "text-green-800 bg-green-50", dot: "bg-green-500" };
-}
-
 function textoUrgencia(dias, status) {
   if (status === "Sem prazo") return "Sem prazo";
   if (dias === null) return status;
@@ -54,24 +48,96 @@ function textoUrgencia(dias, status) {
   return "A vencer";
 }
 
+// Prazo para submeter projetos: o que vencer primeiro entre o prazo interno
+// (15 dias após o edital ser aceito) e o prazo oficial. Calculado pela API;
+// editais sem ele (ex.: em triagem) usam o prazo oficial.
+function prazoSubmissao(edital) {
+  return edital?.prazo_submissao || edital?.prazo_final;
+}
+
+function textoDiasRestantes(dias) {
+  if (dias === 0) return "hoje";
+  if (dias === 1) return "amanhã";
+  return `faltam ${dias} dias`;
+}
+
+// Destaque do prazo de submissão de projetos: versão `compacto` no topo do card;
+// a completa na página do edital e no cadastro de projeto.
+function AvisoPrazoSubmissao({ edital, detalhado = false, compacto = false, className = "" }) {
+  if (!edital?.prazo_submissao) return null;
+  const dias = diasRestantes(edital.prazo_submissao);
+  const encerrado = edital.submissoes_abertas === false || dias < 0;
+  const tom = encerrado ? "neutro" : tomDoPrazo(dias);
+  const prazoInternoVale = edital.prazo_interno === edital.prazo_submissao;
+
+  if (compacto) {
+    // só a data (dd/mm) e os dias que faltam; a explicação completa fica no title
+    const dataCurta = edital.prazo_submissao.slice(0, 5);
+    const falta = dias === 0 ? "hoje" : dias === 1 ? "amanhã" : `${dias} dias`;
+    const origem = prazoInternoVale ? "prazo interno de 15 dias após a aprovação" : "prazo oficial do edital";
+    return (
+      <Selo
+        tom={tom}
+        tamanho="md"
+        Icone={ClockIcon}
+        title={
+          encerrado
+            ? `Submissões encerradas em ${edital.prazo_submissao}`
+            : `Submeta projetos até ${edital.prazo_submissao} (${origem})`
+        }
+        className={className}
+      >
+        {encerrado ? (
+          <span>Encerrado · <strong>{dataCurta}</strong></span>
+        ) : (
+          <span>
+            <strong>{dataCurta}</strong> · {falta}
+          </span>
+        )}
+      </Selo>
+    );
+  }
+
+  return (
+    <div className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${classesDoTom(tom)} ${className}`}>
+      <ClockIcon className="mt-px h-4 w-4 shrink-0" />
+      <div>
+        {encerrado ? (
+          <p>
+            Submissões de projetos encerradas em <strong>{edital.prazo_submissao}</strong>.
+          </p>
+        ) : (
+          <p>
+            Submeta seu projeto até <strong>{edital.prazo_submissao}</strong> ({textoDiasRestantes(dias)}).
+          </p>
+        )}
+        {detalhado && (
+          <p className="mt-0.5 opacity-80">
+            {prazoInternoVale
+              ? "Prazo interno: 15 dias após a aprovação do edital."
+              : "Prazo oficial do edital, anterior ao prazo interno de 15 dias após a aprovação."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function CategoriaTag({ children }) {
   return (
-    <span className="inline-block rounded border border-[#4DB577] bg-[#C0E5BA]/25 px-3 py-1 text-xs font-bold tracking-wide text-[#348953]">
+    <span className="inline-block rounded border border-primaria-clara bg-primaria-suave/25 px-3 py-1 text-xs font-bold tracking-wide text-primaria">
       {children}
     </span>
   );
 }
 
-export default function EditalCard({ edital, novo = false, modo = "completo", onArquivado, onDesarquivado }) {
+export default function EditalCard({ edital, novo = false, modo = "completo", onRemovido }) {
   const navigate = useNavigate();
-  const status = statusEdital(edital.prazo_final);
-  const isarquivado = modo === "arquivado" || edital.isarquivado || status === "Vencido";
-  const dias = diasRestantes(edital.prazo_final);
-  const cor = corUrgencia(dias, isarquivado);
-  const [arquivando, setArquivando] = useState(false);
+  const status = statusEdital(prazoSubmissao(edital));
+  const encerrado = modo === "vencido" || status === "Vencido";
+  const dias = diasRestantes(prazoSubmissao(edital));
+  const [deletando, setDeletando] = useState(false);
   const [modalDeletarAberto, setModalDeletarAberto] = useState(false);
-  const [modalArquivarAberto, setModalArquivarAberto] = useState(false);
-  const [modalDesarquivarAberto, setModalDesarquivarAberto] = useState(false);
 
   const usuario = useMemo(
     () => JSON.parse(localStorage.getItem("usuario") || "{}"),
@@ -93,72 +159,6 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
   }, []);
 
   // =======================================
-  //                ARQUIVAR
-  // =======================================
-
-  async function handleArquivar(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    setMenuAberto(false);
-
-    if (arquivando) return;
-    setModalArquivarAberto(true);
-  }
-
-  
-  async function confirmarArquivamento() {
-    setModalArquivarAberto(false);
-    setArquivando(true);
-
-    try {
-      await apiFetch(`/editais/${edital.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isarquivado: true }),
-      });
-      onArquivado?.(edital.id);
-    } catch (err) {
-      console.error("Erro ao arquivar edital:", err);
-      alert("Não foi possível arquivar o edital. Tente novamente.");
-    } finally {
-      setArquivando(false);
-    }
-  }
-
-  // =======================================
-  //               DESARQUIVAR
-  // =======================================
-
-  async function handleDesarquivar(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    setMenuAberto(false);
-
-    if (arquivando) return;
-    setModalDesarquivarAberto(true);
-  }
-
-
-  async function confirmarDesarquivamento() {
-    setModalDesarquivarAberto(false);
-    setArquivando(true);
-
-    try {
-      await apiFetch(`/editais/${edital.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isarquivado: false }),
-      });
-      onDesarquivado?.(edital.id);
-    } catch (err) {
-      console.error("Erro ao desarquivar edital:", err);
-      alert("Não foi possível desarquivar o edital. Tente novamente.");
-    } finally {
-      setArquivando(false);
-    }
-  }
-
-  // =======================================
   //                DELETAR
   // =======================================
 
@@ -167,24 +167,24 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
     event.stopPropagation();
     setMenuAberto(false);
 
-    if (arquivando) return;
+    if (deletando) return;
     setModalDeletarAberto(true);
   }
 
   async function confirmarDelecao() {
     setModalDeletarAberto(false);
-    setArquivando(true);
+    setDeletando(true);
 
     try {
       await apiFetch(`/editais/${edital.id}`, {
         method: "DELETE",
       });
-      onArquivado?.(edital.id);
+      onRemovido?.(edital.id);
     } catch (err) {
       console.error("Erro ao deletar edital:", err);
-      alert("Não foi possível deletar o edital. Tente novamente.");
+      avisar("Não foi possível deletar o edital. Tente novamente.", "erro");
     } finally {
-      setArquivando(false);
+      setDeletando(false);
     }
   }
 
@@ -196,6 +196,13 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
     event.preventDefault();
     event.stopPropagation();
     setMenuAberto((prev) => !prev);
+  }
+
+  function handleEditar(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuAberto(false);
+    navigate(`/editais/${edital.id}/editar`);
   }
 
   function handleAcessarDetalhes(event) {
@@ -214,24 +221,32 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
 
   return (
     <>
-    <Link
-      to={`/editais/${edital.id}`}
+    {/* O card inteiro é clicável por um link "esticado" sobre ele (em vez de um <a>
+        envolvendo tudo, que deixaria links/botões dentro de outro link). Os controles
+        ficam acima dele com `relative z-10`. */}
+    <div
       className={
-        "flex h-full flex-col rounded-xl border bg-white p-5 shadow-sm transition hover:border-[#348953] hover:shadow-md " +
-        (novo ? "border-[#348953]" : "border-borda")
+        "relative flex h-full flex-col rounded-xl border bg-white p-5 shadow-sm transition hover:border-primaria hover:shadow-md " +
+        (novo ? "border-primaria" : "border-borda")
       }
     >
+      <Link
+        to={`/editais/${edital.id}`}
+        aria-label={`Ver edital ${edital.codigo ? `N° ${edital.codigo}` : edital.titulo}`}
+        className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaria"
+      />
       <div className="flex items-start justify-between gap-2">
-        <span className={"inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium " + cor.badge}>
-          <span className={"h-1.5 w-1.5 rounded-full " + cor.dot} />
-          {textoUrgencia(dias, status)}
-        </span>
+        {edital.prazo_submissao ? (
+          <AvisoPrazoSubmissao edital={edital} compacto />
+        ) : (
+          <Selo tom={status === "Sem prazo" ? "neutro" : tomDoPrazo(dias, encerrado)} tamanho="md" ponto>
+            {textoUrgencia(dias, status)}
+          </Selo>
+        )}
 
-        <div className="flex items-center gap-1">
+        <div className="relative z-10 flex items-center gap-1">
           {novo && (
-            <span className="rounded-md bg-[#348953]/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#348953]">
-              Novo
-            </span>
+            <Selo tom="marca">Novo</Selo>
           )}
           <div className="relative" ref={menuRef}>
             <button
@@ -240,7 +255,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
               onClick={handleAbrirMenu}
               className="rounded-full p-1 transition hover:bg-gray-100"
             >
-              <EllipsisVerticalIcon className="h-5 w-5 text-gray-400" />
+              <EllipsisVerticalIcon className="h-5 w-5 text-gray-500" />
             </button>
 
             {menuAberto && (
@@ -248,54 +263,44 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
                 <button
                   type="button"
                   onClick={handleAcessarDetalhes}
-                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
+                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-texto-suave hover:bg-texto-suave/10"
                 >
-                  <EyeIcon className="text-[#414f42] mr-2 inline size-4" />
+                  <EyeIcon className="text-texto-suave mr-2 inline size-4" />
                   Acessar detalhes
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleEnviarProjeto}
-                  className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
-                >
-                  <FolderPlusIcon className="text-[#414f42] mr-2 inline size-4" />
-                  Cadastrar projeto
-                </button>
+                {!encerrado && (
+                  <button
+                    type="button"
+                    onClick={handleEnviarProjeto}
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-texto-suave hover:bg-texto-suave/10"
+                  >
+                    <FolderPlusIcon className="text-texto-suave mr-2 inline size-4" />
+                    Submeter projeto
+                  </button>
+                )}
 
                 {isGerente && <div className="my-1 h-px bg-gray-200" />}
 
-                {isGerente && !isarquivado && (
+                {isGerente && (
                   <button
                     type="button"
-                    onClick={handleArquivar}
-                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
+                    onClick={handleEditar}
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-texto-suave hover:bg-texto-suave/10"
                   >
-                    <ArchiveBoxIcon className="text-[#414f42] mr-2 inline size-4" />
-                    {arquivando ? "Arquivando..." : "Arquivar"}
+                    <PencilSquareIcon className="text-texto-suave mr-2 inline size-4" />
+                    Editar edital
                   </button>
                 )}
-
-                {isGerente && isarquivado && (
-                  <button
-                    type="button"
-                    onClick={handleDesarquivar}
-                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#414f42] hover:bg-[#414f42]/10"
-                  >
-                    <ArrowUturnLeftIcon className="text-[#414f42] mr-2 inline size-4" />
-                    {arquivando ? "Desarquivando..." : "Desarquivar"}
-                  </button>
-                )}
-
 
                 {isGerente && (
                   <button
                     type="button"
                     onClick={handleDeletar}
-                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-[#c43114] hover:bg-[#c43114]/10"
+                    className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-perigo hover:bg-perigo/10"
                   >
-                    <TrashIcon className="text-[#c43114] mr-2 inline size-4" />
-                    {arquivando ? "Deletando..." : "Deletar"}
+                    <TrashIcon className="text-perigo mr-2 inline size-4" />
+                    {deletando ? "Deletando..." : "Deletar"}
                   </button>
                 )}
               </div>
@@ -305,41 +310,34 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
       </div>
 
       <div className="flex flex-1 flex-col">
-        {edital.codigo && (
-          <>
-            <h3 className="mt-4 text-3xl font-bold tracking-tight text-[#2C382D] mb-3">N° {edital.codigo}</h3>
-            <h3 className="mt-0.5 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
-          </>
+        <IdentificacaoEdital edital={edital} className="mt-4" />
+        {edital.resumo && (
+          <p className="mt-2 text-xs leading-relaxed text-gray-500 line-clamp-3">{edital.resumo}</p>
         )}
-        {!edital.codigo && (
-          <h3 className="mt-4 text-[15px] font-semibold leading-snug text-[#2C382D] line-clamp-4">{edital.titulo}</h3>
-        )}
-        <p className="mt-2 text-xs leading-relaxed text-gray-500 line-clamp-3">
-          {edital.resumo || "—"}
-        </p>
       </div>
 
-      <div className="mt-5 flex items-center justify-between border-t border-gray-300 pt-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-300 pt-4">
         <div className="flex items-center gap-3">
           {edital.tag && <CategoriaTag>{edital.tag}</CategoriaTag>}
-          <span className="flex items-center gap-1.5 text-xs text-gray-500">
+          <span className="flex items-center gap-1.5 text-xs text-gray-500" title="Prazo oficial do edital">
             <CalendarIcon className="h-3.5 w-3.5" />
-            {formatarData(edital.prazo_final)}
+            {parseData(edital.prazo_final)
+              ? `Prazo do edital: ${formatarData(edital.prazo_final)}`
+              : "Prazo do edital não informado"}
           </span>
         </div>
 
-        {!isarquivado && (
+        {!encerrado && (
           <Link
             to={`/editais/${edital.id}/cadastrar-projeto`}
-            onClick={(e) => e.stopPropagation()}
-            aria-label="Cadastrar projeto neste edital"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-500 transition hover:border-[#348953] hover:text-[#348953]"
+            className="relative z-10 ml-auto inline-flex items-center gap-1.5 rounded-lg border border-primaria bg-primaria px-3 py-1.5 text-xs font-semibold text-white transition hover:border-primaria-escura hover:bg-primaria-escura"
           >
             <FolderPlusIcon className="h-4 w-4" />
+            Submeter projeto
           </Link>
         )}
       </div>
-    </Link>
+    </div>
 
     <PerguntaModal
       aberto={modalDeletarAberto}
@@ -352,29 +350,8 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
       aoFechar={() => setModalDeletarAberto(false)}
     />
 
-    <PerguntaModal
-      aberto={modalArquivarAberto}
-      tipo="confirmacao"
-      titulo="Arquivar edital?"
-      mensagem="Tem certeza que deseja arquivar este edital? Ele não ficará mais visível na lista de editais abertos."
-      textoConfirmar="Arquivar"
-      textoCancelar="Não arquivar"
-      aoConfirmar={confirmarArquivamento}
-      aoFechar={() => setModalArquivarAberto(false)}
-    />
-
-    <PerguntaModal
-      aberto={modalDesarquivarAberto}
-      tipo="confirmacao"
-      titulo="Desarquivar edital?"
-      mensagem="Tem certeza que deseja desarquivar este edital? Ele voltará a ficar visível na lista de editais abertos."
-      textoConfirmar="Desarquivar"
-      textoCancelar="Não desarquivar"
-      aoConfirmar={confirmarDesarquivamento}
-      aoFechar={() => setModalDesarquivarAberto(false)}
-    />
     </>
   );
 }
 
-export { parseData, formatarData, statusEdital, diasRestantes, CategoriaTag };
+export { parseData, formatarData, statusEdital, diasRestantes, prazoSubmissao, AvisoPrazoSubmissao, CategoriaTag };

@@ -1,3 +1,4 @@
+import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiFetch, API_URL } from "../api/client.js";
@@ -5,9 +6,28 @@ import { UserIcon, PlusIcon, XMarkIcon, PaperClipIcon } from "@heroicons/react/2
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import Obrigatorio from "../components/Obrigatorio.jsx";
+import IdentificacaoEdital from "../components/IdentificacaoEdital.jsx";
+import { CabecalhoPagina } from "../components/Secao.jsx";
+import { EsqueletoPagina } from "../components/Esqueleto.jsx";
+import SeletorChips from "../components/SeletorChips.jsx";
+import {
+    REPASSE_RECURSO,
+    OPCOES_ODS,
+    AREAS_INTERESSE,
+    MAX_ODS,
+    MAX_AREAS,
+    PLACEHOLDER_ESCOPO,
+} from "../constants/projeto.js";
+
+const INPUT =
+    "mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-texto outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30";
+const SECAO = "mt-6 rounded-xl border border-borda bg-cinza p-6";
+const TITULO_SECAO = "text-lg font-bold text-texto";
+const LABEL = "block text-sm font-semibold text-texto";
 
 
 export default function EditarProjeto() {
+  useTitulo("Editar projeto");
     const { id } = useParams();
     const navigate = useNavigate();
 
@@ -25,6 +45,9 @@ export default function EditarProjeto() {
     const [erroEnvio, setErroEnvio] = useState("");
 
     const [valor, setValor] = useState("");
+    const [repasseRecurso, setRepasseRecurso] = useState("");
+    const [ods, setOds] = useState([]);
+    const [areasInteresse, setAreasInteresse] = useState([]);
 
     const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
     const nomeSolicitante = usuario.nome || usuario.email?.split("@")[0] || "Usuário";
@@ -96,6 +119,9 @@ export default function EditarProjeto() {
                 setPrevisaoInicio(projeto.previsao_inicio || "");
                 setPrevisaoTermino(projeto.previsao_termino || "");
                 setValor(projeto.valor ? String(projeto.valor).replace(".", ",") : "");
+                setRepasseRecurso(projeto.repasse_recurso || "");
+                setOds(projeto.ods || []);
+                setAreasInteresse(projeto.areas_interesse || []);
 
                 if (projeto.coordenador) {
                     setBuscaCoordenador(projeto.coordenador);
@@ -136,6 +162,11 @@ export default function EditarProjeto() {
             return;
         }
 
+        if (!repasseRecurso) {
+            setErroEnvio("Selecione para onde vai o repasse de recurso.");
+            return;
+        }
+
         setEnviando(true);
         setErroEnvio("");
 
@@ -151,6 +182,9 @@ export default function EditarProjeto() {
                     valor: valorParaNumero(valor),
                     previsao_inicio: previsaoInicio || null,
                     previsao_termino: previsaoTermino || null,
+                    repasse_recurso: repasseRecurso,
+                    ods,
+                    areas_interesse: areasInteresse,
                 }),
             });
 
@@ -272,52 +306,87 @@ export default function EditarProjeto() {
         setMostrarSugestoesCoordenador(false);
     }
 
+    const spinner = (
+        <svg
+            className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-500"
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+        >
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+        </svg>
+    );
+
+    function itemSugestao(usuario, aoEscolher) {
+        return (
+            <li
+                key={usuario.id}
+                onMouseDown={() => aoEscolher(usuario)}
+                className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-texto hover:bg-gray-100"
+            >
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-avatar">
+                    <img
+                        src={`${API_URL}/usuarios/${usuario.id}/foto`}
+                        alt={usuario.nome}
+                        className="bg-primaria-fundo h-full w-full object-cover"
+                        onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            e.currentTarget.nextSibling.style.display = "flex";
+                        }}
+                    />
+                    <UserIcon className="hidden h-4 w-4 text-gray-500" />
+                </span>
+                <div className="min-w-0">
+                    <div className="truncate font-medium">{usuario.nome}</div>
+                    <div className="truncate text-xs text-gray-500">{usuario.email}</div>
+                </div>
+            </li>
+        );
+    }
+
     return (
         <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
         <SideBar className="h-full flex-shrink-0" />
-        <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-            <Header modo="voltar" />
-            {edital && (
+        <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 pt-6 pb-6 sm:px-8 has-[.rodape-fixo]:pb-0">
+            <Header modo="voltar" voltarPara={`/projetos/${id}`} />
+
+            {carregando && <EsqueletoPagina secoes={3} />}
+
+            {erro && <p className="mt-12 text-center text-red-600">{erro}</p>}
+
+            {edital && !carregando && (
             <>
-                {carregando && (
-                <p className="mt-12 text-center text-gray-500">Carregando edital...</p>
-                )}
+                <IdentificacaoEdital edital={edital} variante="pagina" className="mb-6" />
+                <CabecalhoPagina titulo="Editar projeto" />
 
-                {erro && <p className="mt-12 text-center text-red-600">{erro}</p>}
+                <form onSubmit={handleSubmit}>
 
-                <div className="flex items-center gap-4 mt-4 mb-8">
-                  <p className="text-4xl font-bold tracking-tight text-[#2C382D] max-w-2xl line-clamp-2">N° {edital.codigo}</p>
-                  <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx md:block" />
-                  <p className="text-sm text-gray-600 max-w-2xl line-clamp-2">{edital.titulo}</p>
-                </div>
-                <div className="mt-8 border-t border-borda" />
-
-                    <h2 className="text-3xl mt-8 font-bold tracking-tight text-[#2C382D] mb-3">Editar projeto</h2>
-
-                    <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-
-                        <div>
-                            <label className="block text-sm font-semibold text-[#2C382D]">
-                                Nome do projeto
-                                <Obrigatorio />
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                value={nome}
-                                onChange={(e) => setNome(e.target.value)}
-                                className="mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
-                            />
-                        </div>
-
-                        <div className="flex flex-col gap-4 md:flex-row">
+                    <section className={SECAO}>
+                        <h2 className={TITULO_SECAO}>Identificação</h2>
+                        <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
+                            <div className="md:col-span-2">
+                                <label htmlFor="campo-nome" className={LABEL}>
+                                    Nome do projeto
+                                    <Obrigatorio />
+                                </label>
+                                <input
+                                    id="campo-nome"
+                                    type="text"
+                                    required
+                                    value={nome}
+                                    onChange={(e) => setNome(e.target.value)}
+                                    className={INPUT}
+                                />
+                            </div>
 
                             <div>
-                                <label className="block text-sm font-semibold text-[#2C382D]">
+                                <label htmlFor="campo-solicitante" className={LABEL}>
                                     Solicitante
                                     <Obrigatorio />
                                 </label>
                                 <input
+                                    id="campo-solicitante"
                                     type="text"
                                     disabled
                                     value={nomeSolicitante}
@@ -326,12 +395,13 @@ export default function EditarProjeto() {
                             </div>
 
                             <div className="relative">
-                                <label className="block text-sm font-semibold text-[#2C382D]">
+                                <label htmlFor="campo-coordenador" className={LABEL}>
                                     Coordenador
                                     <Obrigatorio />
                                 </label>
                                 <div className="relative mt-1">
                                     <input
+                                        id="campo-coordenador"
                                         type="text"
                                         required
                                         value={buscaCoordenador}
@@ -343,93 +413,65 @@ export default function EditarProjeto() {
                                         onFocus={() => setMostrarSugestoesCoordenador(true)}
                                         onBlur={() => setTimeout(() => setMostrarSugestoesCoordenador(false), 150)}
                                         placeholder="Buscar coordenador por nome..."
-                                        className={`w-full rounded-md border px-3 py-2 pr-8 text-sm text-[#2C382D] outline-none transition focus:ring-2 ${
+                                        className={`w-full rounded-md border bg-white px-3 py-2 pr-8 text-sm text-texto outline-none transition focus:ring-2 ${
                                             buscaCoordenador && !coordenador
                                                 ? "border-red-400 focus:border-red-400 focus:ring-red-400/30"
-                                                : "border-borda focus:border-[#348953] focus:ring-[#348953]/30"
+                                                : "border-borda focus:border-primaria focus:ring-primaria/30"
                                         }`}
                                     />
-                                    {buscandoCoordenador && (
-                                        <svg
-                                            className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                                        </svg>
-                                    )}
+                                    {buscandoCoordenador && spinner}
                                 </div>
 
                                 {mostrarSugestoesCoordenador && buscaCoordenador.trim().length >= 2 && (
                                     <ul className="absolute z-10 mt-1 max-h-40 w-full overflow-y-auto rounded-md border border-borda bg-white shadow-md">
                                         {buscandoCoordenador ? (
-                                            <li className="px-3 py-2 text-sm text-gray-400">Buscando...</li>
+                                            <li className="px-3 py-2 text-sm text-gray-500">Buscando...</li>
                                         ) : sugestoesCoordenador.length > 0 ? (
-                                            sugestoesCoordenador.map((usuario) => (
-                                                <li
-                                                    key={usuario.id}
-                                                    onMouseDown={() => selecionarCoordenador(usuario)}
-                                                    className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-[#2C382D] hover:bg-gray-100"
-                                                >
-                                                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
-                                                        <img
-                                                            src={`${API_URL}/usuarios/${usuario.id}/foto`}
-                                                            alt={usuario.nome}
-                                                            className="h-full w-full object-cover"
-                                                            onError={(e) => {
-                                                                e.currentTarget.style.display = "none";
-                                                                e.currentTarget.nextSibling.style.display = "flex";
-                                                            }}
-                                                        />
-                                                        <UserIcon className="hidden h-4 w-4 text-gray-500" />
-                                                    </span>
-                                                    <div className="min-w-0">
-                                                        <div className="truncate font-medium">{usuario.nome}</div>
-                                                        <div className="truncate text-xs text-gray-500">{usuario.email}</div>
-                                                    </div>
-                                                </li>
-                                            ))
+                                            sugestoesCoordenador.map((u) => itemSugestao(u, selecionarCoordenador))
                                         ) : (
-                                            <li className="px-3 py-2 text-sm text-gray-400">Nenhum usuário encontrado</li>
+                                            <li className="px-3 py-2 text-sm text-gray-500">Nenhum usuário encontrado</li>
                                         )}
                                     </ul>
                                 )}
                             </div>
+                        </div>
+                    </section>
 
-                            <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx-8 md:block" />
-
-                            <div className="flex-1">
-                                <label className="block text-sm font-semibold text-[#2C382D]">
+                    <section className={SECAO}>
+                        <h2 className={TITULO_SECAO}>Prazos e recursos</h2>
+                        <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3">
+                            <div>
+                                <label htmlFor="campo-inicio" className={LABEL}>
                                     Previsão de início
                                     <Obrigatorio />
                                 </label>
                                 <input
+                                    id="campo-inicio"
                                     type="date"
                                     required
                                     value={previsaoInicio}
                                     onChange={(e) => setPrevisaoInicio(e.target.value)}
-                                    className="mt-1 w-full min-w-[180px] rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    className={INPUT}
                                 />
                             </div>
 
-                            <div className="flex-1">
-                                <label className="block text-sm font-semibold text-[#2C382D]">
+                            <div>
+                                <label htmlFor="campo-termino" className={LABEL}>
                                     Previsão de término
                                     <Obrigatorio />
                                 </label>
                                 <input
+                                    id="campo-termino"
                                     type="date"
                                     required
                                     value={previsaoTermino}
                                     onChange={(e) => setPrevisaoTermino(e.target.value)}
-                                    className="mt-1 w-full min-w-[180px] rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                    className={INPUT}
                                 />
                             </div>
 
-                            <div className="flex-1">
-                                <label className="block text-sm font-semibold text-[#2C382D]">
+                            <div>
+                                <label htmlFor="campo-valor" className={LABEL}>
                                     Valor total
                                     <Obrigatorio />
                                 </label>
@@ -438,6 +480,7 @@ export default function EditarProjeto() {
                                         R$
                                     </span>
                                     <input
+                                        id="campo-valor"
                                         type="text"
                                         inputMode="decimal"
                                         required
@@ -455,30 +498,88 @@ export default function EditarProjeto() {
                                             }
                                             setValor(v);
                                         }}
-                                        className="w-full rounded-md border border-borda bg-white py-2 pl-10 pr-3 text-sm text-gray-500 outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                        className="w-full rounded-md border border-borda bg-white py-2 pl-10 pr-3 text-sm text-texto outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30"
                                     />
                                 </div>
                             </div>
+
+                            <fieldset className="md:col-span-3">
+                                <legend className={LABEL}>
+                                    Repasse de recurso
+                                    <Obrigatorio />
+                                </legend>
+                                <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+                                    {REPASSE_RECURSO.map((opcao) => {
+                                        const ativo = repasseRecurso === opcao.valor;
+                                        return (
+                                            <label
+                                                key={opcao.valor}
+                                                className={
+                                                    "flex flex-1 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition " +
+                                                    (ativo
+                                                        ? "border-primaria-clara bg-primaria-suave/40 font-semibold text-primaria"
+                                                        : "border-borda bg-white text-texto hover:border-primaria-clara")
+                                                }
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="repasse_recurso"
+                                                    required
+                                                    value={opcao.valor}
+                                                    checked={ativo}
+                                                    onChange={() => setRepasseRecurso(opcao.valor)}
+                                                    className="accent-primaria"
+                                                />
+                                                {opcao.label}
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </fieldset>
                         </div>
-                    <div>
-                        <label className="block text-sm font-semibold text-[#2C382D]">
-                            Informações adicionais
-                        </label>
+                    </section>
+
+                    <section className={SECAO}>
+                        <h2 className={TITULO_SECAO}>Escopo</h2>
+                        <label htmlFor="campo-escopo" className="sr-only">Escopo</label>
                         <textarea
+                            id="campo-escopo"
                             rows={5}
                             value={descricao}
                             onChange={(e) => setDescricao(e.target.value)}
-                            className="mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-[#2C382D] outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                            placeholder={PLACEHOLDER_ESCOPO}
+                            className={`${INPUT} mt-4`}
                         />
-                    </div>
+                    </section>
 
-                    <div className="flex flex-col gap-4 md:flex-row">
+                    <section className={SECAO}>
+                        <h2 className={TITULO_SECAO}>Classificação</h2>
 
-                        <div className="flex-1">
-                            <label className="block text-sm font-semibold text-[#2C382D]">
-                                Equipe executora
-                            </label>
-                            <div className="mt-1 flex h-[240px] w-full flex-col rounded-md border border-borda bg-white px-3 py-2">
+                        <p className="mt-4 text-sm font-semibold text-texto">
+                            Objetivos de desenvolvimento sustentável
+                        </p>
+                        <p className="mb-2 text-xs text-gray-500">Escolha até {MAX_ODS} ODS da ONU.</p>
+                        <SeletorChips
+                            opcoes={OPCOES_ODS}
+                            selecionados={ods}
+                            onChange={setOds}
+                            maximo={MAX_ODS}
+                        />
+
+                        <p className="mt-6 text-sm font-semibold text-texto">Áreas de interesse</p>
+                        <p className="mb-2 text-xs text-gray-500">Escolha até {MAX_AREAS} áreas.</p>
+                        <SeletorChips
+                            opcoes={AREAS_INTERESSE.map((a) => ({ valor: a, label: a }))}
+                            selecionados={areasInteresse}
+                            onChange={setAreasInteresse}
+                            maximo={MAX_AREAS}
+                        />
+                    </section>
+
+                    <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+                        <section className={SECAO}>
+                            <h2 className={TITULO_SECAO}>Equipe executora</h2>
+                            <div className="mt-4 flex h-[240px] w-full flex-col rounded-md border border-borda bg-white px-3 py-2">
                                 <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-5 [scrollbar-gutter:stable]">
                                     {equipe.map((membro, i) => (
                                         <li
@@ -486,16 +587,16 @@ export default function EditarProjeto() {
                                             className={
                                                 i === 0
                                                     ? "mt-1 w-full rounded-md border border-borda bg-gray-100 px-3 py-2 text-sm text-gray-500 outline-none flex items-center justify-between"
-                                                    : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-borda"
+                                                    : "flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-texto border border-borda"
                                             }
                                         >
                                             <span className="flex items-center gap-2">
-                                                <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
+                                                <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-avatar">
                                                     {membro.usuario_id ? (
                                                         <img
                                                             src={`${API_URL}/usuarios/${membro.usuario_id}/foto`}
                                                             alt={membro.nome}
-                                                            className="h-full w-full object-cover"
+                                                            className="bg-primaria-fundo h-full w-full object-cover"
                                                             onError={(e) => {
                                                                 e.currentTarget.style.display = "none";
                                                                 e.currentTarget.nextSibling.style.display = "flex";
@@ -513,7 +614,7 @@ export default function EditarProjeto() {
                                                 <button
                                                     type="button"
                                                     onClick={() => removerMembro(i)}
-                                                    className="text-gray-400 hover:text-red-500"
+                                                    className="text-gray-500 hover:text-red-500"
                                                     aria-label={`Remover ${membro.nome}`}
                                                 >
                                                     <XMarkIcon className="h-4 w-4 cursor-pointer" />
@@ -535,100 +636,66 @@ export default function EditarProjeto() {
                                             onFocus={() => setMostrarSugestoes(true)}
                                             onBlur={() => setTimeout(() => setMostrarSugestoes(false), 150)}
                                             placeholder="Buscar integrante por nome..."
-                                            className="w-full rounded-md border border-borda px-2 py-1 pr-7 text-sm text-[#2C382D] outline-none focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30"
+                                            className="w-full rounded-md border border-borda px-2 py-1 pr-7 text-sm text-texto outline-none focus:border-primaria focus:ring-2 focus:ring-primaria/30"
                                         />
-                                        {buscando && (
-                                            <svg
-                                                className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400"
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                fill="none"
-                                                viewBox="0 0 24 24"
-                                            >
-                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                                            </svg>
-                                        )}
+                                        {buscando && spinner}
                                     </div>
 
                                     {mostrarSugestoes && (busca.trim().length >= 2) && (
                                         <ul className="absolute bottom-full z-10 mb-1 max-h-40 w-full overflow-y-auto rounded-md border border-borda bg-white shadow-md">
                                             {buscando ? (
-                                                <li className="px-3 py-2 text-sm text-gray-400">Buscando...</li>
+                                                <li className="px-3 py-2 text-sm text-gray-500">Buscando...</li>
                                             ) : sugestoes.length > 0 ? (
-                                                sugestoes.map((usuario) => (
-                                                    <li
-                                                        key={usuario.id}
-                                                        onMouseDown={() => adicionarMembro(usuario)}
-                                                        className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-[#2C382D] hover:bg-gray-100"
-                                                    >
-                                                        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3E6EA]">
-                                                            <img
-                                                                src={`${API_URL}/usuarios/${usuario.id}/foto`}
-                                                                alt={usuario.nome}
-                                                                className="h-full w-full object-cover"
-                                                                onError={(e) => {
-                                                                    e.currentTarget.style.display = "none";
-                                                                    e.currentTarget.nextSibling.style.display = "flex";
-                                                                }}
-                                                            />
-                                                            <UserIcon className="hidden h-4 w-4 text-gray-500" />
-                                                        </span>
-                                                        <div className="min-w-0">
-                                                            <div className="truncate font-medium">{usuario.nome}</div>
-                                                            <div className="truncate text-xs text-gray-500">{usuario.email}</div>
-                                                        </div>
-                                                    </li>
-                                                ))
+                                                sugestoes.map((u) => itemSugestao(u, adicionarMembro))
                                             ) : (
-                                                <li className="px-3 py-2 text-sm text-gray-400">Nenhum usuário encontrado</li>
+                                                <li className="px-3 py-2 text-sm text-gray-500">Nenhum usuário encontrado</li>
                                             )}
                                         </ul>
                                     )}
                                 </div>
                             </div>
-                        </div>
+                        </section>
 
-                        <div className="hidden w-px self-stretch bg-[#CCCCCC] md:mx-8 md:block" />
-
-                        <div className="flex-1">
-                            <label className="block text-sm font-semibold text-[#2C382D]">
-                                Arquivos
-                            </label>
-                            <div className="mt-1 flex min-h-[240px] h-xl w-full flex-col rounded-md border border-borda bg-white px-3 py-2">
+                        <section className={SECAO}>
+                            <h2 className={TITULO_SECAO}>Arquivos</h2>
+                            <div className="mt-4 flex h-[240px] w-full flex-col rounded-md border border-borda bg-white px-3 py-2">
                                 <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-5 [scrollbar-gutter:stable]">
-                                    {arquivosExistentes.map((arquivo) => (
-                                        <li key={`existente-${arquivo.id}`} className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-borda">
-                                            <span className="flex min-w-0 items-center gap-2">
-                                                <PaperClipIcon className="h-4 w-4 shrink-0" />
-                                                <span className="truncate">{arquivo.nome_arquivo}</span>
-                                                <span className="shrink-0 text-xs text-gray-400">
-                                                    {formatarTamanho(arquivo.tamanho_bytes)}
-                                                </span>
-                                            </span>
-                                            <button type="button" onClick={() => removerArquivoExistente(arquivo.id)}>
-                                                <XMarkIcon className="h-4 w-4 cursor-pointer" />
-                                            </button>
-                                        </li>
-                                    ))}
-                                    {arquivosNovos.map((arquivo, i) => (
-                                        <li key={`novo-${i}`} className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-[#2C382D] border border-borda">
-                                            <span className="flex min-w-0 items-center gap-2">
-                                                <PaperClipIcon className="h-4 w-4 shrink-0" />
-                                                <span className="truncate">{arquivo.name}</span>
-                                                <span className="shrink-0 text-xs text-gray-400">
-                                                    {formatarTamanho(arquivo.size)}
-                                                </span>
-                                            </span>
-                                            <button type="button" onClick={() => removerArquivoNovo(i)}>
-                                                <XMarkIcon className="h-4 w-4 cursor-pointer" />
-                                            </button>
-                                        </li>
-                                    ))}
+                                {[
+                                    ...arquivosExistentes.map((a) => ({
+                                        chave: `existente-${a.id}`, nome: a.nome_arquivo, tamanho: a.tamanho_bytes,
+                                        remover: () => removerArquivoExistente(a.id),
+                                    })),
+                                    ...arquivosNovos.map((a, i) => ({
+                                        chave: `novo-${i}`, nome: a.name, tamanho: a.size,
+                                        remover: () => removerArquivoNovo(i),
+                                    })),
+                                ].map((arquivo) => (
+                                    <li
+                                    key={arquivo.chave}
+                                    className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-texto border border-borda"
+                                    >
+                                    <span className="flex min-w-0 items-center gap-2">
+                                        <PaperClipIcon className="h-4 w-4 shrink-0" />
+                                        <span className="truncate">{arquivo.nome}</span>
+                                        <span className="shrink-0 text-xs text-gray-500">
+                                        {formatarTamanho(arquivo.tamanho)}
+                                        </span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={arquivo.remover}
+                                        className="text-gray-500 hover:text-red-500"
+                                        aria-label={`Remover ${arquivo.nome}`}
+                                    >
+                                        <XMarkIcon className="h-4 w-4 cursor-pointer" />
+                                    </button>
+                                    </li>
+                                ))}
                                 </ul>
 
                                 <div className="mt-2 flex items-center justify-between border-t border-borda pt-2">
-                                <span className="text-xs text-gray-400">
-                                    {arquivosExistentes.length + arquivosNovos.length} arquivo(s) selecionado(s)
+                                <span className="text-xs text-gray-500">
+                                    {arquivosExistentes.length + arquivosNovos.length} arquivo(s)
                                 </span>
                                 <input
                                     ref={inputArquivoRef}
@@ -640,30 +707,30 @@ export default function EditarProjeto() {
                                 <button
                                     type="button"
                                     onClick={() => inputArquivoRef.current?.click()}
-                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#348953] text-white transition hover:bg-[#2a7044]"
+                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primaria text-white transition hover:bg-primaria-escura"
                                     aria-label="Adicionar arquivo"
                                 >
                                     <PlusIcon className="h-4 w-4 cursor-pointer" />
                                 </button>
                                 </div>
                             </div>
-                            </div>
-
+                        </section>
                     </div>
 
-                {erroEnvio && (
-                    <p className="text-sm text-red-600">{erroEnvio}</p>
-                )}
-
-                <div className="mt-8 border-t border-borda" />
-
-                <button
-                    type="submit"
-                    disabled={enviando}
-                    className="inline-flex items-center gap-2 rounded-md border border-[#348953] bg-[#348953] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2a7044] disabled:opacity-50"
-                >
-                    {enviando ? "Enviando..." : "Salvar alterações"}
-                </button>
+                    <div className="rodape-fixo sticky bottom-0 z-20 -mx-5 mt-8 border-t border-borda bg-white px-5 py-4 sm:-mx-8 sm:px-8">
+                        {erroEnvio && (
+                            <p role="alert" className="mb-3 text-sm text-red-600">{erroEnvio}</p>
+                        )}
+                        <div className="flex justify-end">
+                            <button
+                                type="submit"
+                                disabled={enviando}
+                                className="cursor-pointer rounded-md border border-primaria bg-primaria px-5 py-2 text-sm font-semibold text-white transition hover:bg-primaria-escura disabled:opacity-50"
+                            >
+                                {enviando ? "Salvando..." : "Salvar alterações"}
+                            </button>
+                        </div>
+                    </div>
                 </form>
             </>
             )}

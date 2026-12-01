@@ -1,3 +1,4 @@
+import useTitulo from "../hooks/useTitulo.js";
 import { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UserIcon, CameraIcon } from "@heroicons/react/24/solid";
@@ -6,9 +7,10 @@ const BG_GRADIENT =
   "linear-gradient(180deg, #1B4D3B 0%, #143A2D 100%)";
 
 const inputClass =
-  "w-full h-12 rounded-md border border-[#CCCCCC] bg-[#FCFCFC] px-4 text-center text-[#2F2F2F] placeholder:text-gray-400 outline-none transition focus:border-[#348953] focus:ring-2 focus:ring-[#348953]/30";
+  "w-full h-12 rounded-md border border-divisor bg-cinza px-4 text-center text-texto placeholder:text-gray-500 outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30";
 
 export default function RegisterPage() {
+  useTitulo("Cadastro");
   const navigate = useNavigate();
   const [form, setForm] = useState({ nome: "", email: "", senha: "" });
   const [foto, setFoto] = useState(null);
@@ -39,7 +41,7 @@ export default function RegisterPage() {
     >
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-6xl rounded-xl bg-white px-12 py-10">
         <header className="text-center mb-10">
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#2F2F2F]">
+          <h1 className="text-2xl sm:text-3xl font-bold text-texto">
             Cadastro
           </h1>
           <p className="mt-1 text-sm sm:text-base text-gray-500">
@@ -52,7 +54,7 @@ export default function RegisterPage() {
             <button
               type="button"
               onClick={() => inputFotoRef.current?.click()}
-              className="group relative flex h-56 w-56 sm:h-72 sm:w-72 max-w-full items-center justify-center rounded-full border-2 border-dashed border-[#CCCCCC] bg-[#FCFCFC] transition hover:border-[#348953]"
+              className="group relative flex h-56 w-56 sm:h-72 sm:w-72 max-w-full items-center justify-center rounded-full border-2 border-dashed border-divisor bg-cinza transition hover:border-primaria"
             >
               {previewFoto ? (
                 <img
@@ -63,7 +65,7 @@ export default function RegisterPage() {
               ) : (
                 <UserIcon className="h-20 w-20 text-gray-300" />
               )}
-              <span className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#348953] text-white shadow-md transition group-hover:bg-[#2a7044]">
+              <span className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-primaria text-white shadow-md transition group-hover:bg-primaria-escura">
                 <CameraIcon className="h-5 w-5" />
               </span>
             </button>
@@ -76,12 +78,12 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div className="hidden md:block w-px bg-[#CCCCCC]" />
+          <div className="hidden md:block w-px bg-divisor" />
 
           <div className="flex-1 w-full md:pl-12 flex items-center">
             <form onSubmit={handleSubmit} className="w-full space-y-5">
               <div>
-                <label htmlFor="nome" className="block font-semibold text-[#2F2F2F] mb-2">
+                <label htmlFor="nome" className="block font-semibold text-texto mb-2">
                   Nome completo
                 </label>
                 <input
@@ -96,7 +98,7 @@ export default function RegisterPage() {
               </div>
 
               <div>
-                <label htmlFor="email" className="block font-semibold text-[#2F2F2F] mb-2">
+                <label htmlFor="email" className="block font-semibold text-texto mb-2">
                   E-mail
                 </label>
                 <input
@@ -111,7 +113,7 @@ export default function RegisterPage() {
               </div>
 
               <div>
-                <label htmlFor="senha" className="block font-semibold text-[#2F2F2F] mb-2">
+                <label htmlFor="senha" className="block font-semibold text-texto mb-2">
                   Senha
                 </label>
                 <input
@@ -128,7 +130,7 @@ export default function RegisterPage() {
               <div className="flex justify-end pt-2">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 h-11 rounded-md border border-[#D3D3D3] bg-[#F3F3F3] px-6 font-semibold text-[#2F2F2F] transition hover:bg-[#e9e9e9] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-[#348953]/30"
+                  className="inline-flex items-center gap-2 h-11 rounded-md border border-divisor bg-cinza-medio px-6 font-semibold text-texto transition hover:bg-cinza-escuro active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primaria/30"
                 >
                   Continuar
                   <span aria-hidden="true">→</span>
@@ -142,7 +144,7 @@ export default function RegisterPage() {
           Já possui uma conta?{" "}
           <Link
             to="/"
-            className="font-semibold text-[#2F2F2F] underline underline-offset-2 hover:text-[#348953]"
+            className="font-semibold text-texto underline underline-offset-2 hover:text-primaria"
           >
             Faça login
           </Link>

@@ -1,3 +1,4 @@
+import useTitulo from "../hooks/useTitulo.js";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiFetch, API_URL } from "../api/client.js";
@@ -18,6 +19,7 @@ const AREAS = [
 ];
 
 export default function AreasInteressePage() {
+  useTitulo("Áreas de interesse");
   const navigate = useNavigate();
   const [selecionadas, setSelecionadas] = useState([]);
   const [erro, setErro] = useState("");
@@ -82,7 +84,7 @@ export default function AreasInteressePage() {
     >
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-6xl rounded-xl bg-white px-12 py-10">
         <header className="text-center">
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#2F2F2F]">
+          <h1 className="text-2xl sm:text-3xl font-bold text-texto">
             Área de interesse
           </h1>
           <p className="mt-1 text-sm sm:text-base text-gray-500">
@@ -90,7 +92,7 @@ export default function AreasInteressePage() {
           </p>
         </header>
 
-        <hr className="my-8 border-t border-[#CCCCCC]" />
+        <hr className="my-8 border-t border-divisor" />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {AREAS.map((area) => {
@@ -102,10 +104,10 @@ export default function AreasInteressePage() {
                 onClick={() => toggle(area)}
                 aria-pressed={ativo}
                 className={
-                  "flex items-center justify-center text-center h-18 rounded-md border px-4 font-semibold transition select-none focus:outline-none focus:ring-2 focus:ring-[#348953]/30 " +
+                  "flex items-center justify-center text-center h-18 rounded-md border px-4 font-semibold transition select-none focus:outline-none focus:ring-2 focus:ring-primaria/30 " +
                   (ativo
-                    ? "border-[#348953] bg-[#348953]/10 text-[#348953] ring-1 ring-[#348953]"
-                    : "border-[#CCCCCC] bg-[#F8F8F8] text-[#313B31] hover:border-[#348953]/60 hover:bg-[#F1F5F1]")
+                    ? "border-primaria bg-primaria/10 text-primaria ring-1 ring-primaria"
+                    : "border-divisor bg-cinza text-texto hover:border-primaria/60 hover:bg-primaria-fundo")
                 }
               >
                 {area}
@@ -123,7 +125,7 @@ export default function AreasInteressePage() {
             type="button"
             onClick={handleContinuar}
             disabled={carregando}
-            className="inline-flex items-center gap-2 h-11 rounded-md border border-[#D3D3D3] bg-[#F3F3F3] px-6 font-semibold text-[#2F2F2F] transition hover:bg-[#e9e9e9] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-[#348953]/30 disabled:opacity-50"
+            className="inline-flex items-center gap-2 h-11 rounded-md border border-divisor bg-cinza-medio px-6 font-semibold text-texto transition hover:bg-cinza-escuro active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primaria/30 disabled:opacity-50"
           >
             {carregando ? "Cadastrando..." : "Continuar"}
             <span aria-hidden="true">→</span>

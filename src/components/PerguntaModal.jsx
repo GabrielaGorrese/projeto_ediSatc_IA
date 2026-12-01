@@ -9,6 +9,7 @@ export default function PerguntaModal({
   textoConfirmar = "Confirmar",
   textoCancelar = "Cancelar",
   tipo = "sucesso", // "sucesso" | "confirmacao"
+  variante = "perigo", // cor do botão de confirmar: "perigo" (vermelho) | "positivo" (verde)
 }) {
   if (!aberto) return null;
 
@@ -26,10 +27,10 @@ export default function PerguntaModal({
         {ehConfirmacao ? (
           <ExclamationTriangleIcon className="mx-auto h-12 w-12 text-amber-500" />
         ) : (
-          <CheckCircleIcon className="mx-auto h-12 w-12 text-[#348953]" />
+          <CheckCircleIcon className="mx-auto h-12 w-12 text-primaria" />
         )}
 
-        <h3 className="mt-4 text-lg font-bold text-[#2C382D]">{titulo}</h3>
+        <h3 className="mt-4 text-lg font-bold text-texto">{titulo}</h3>
 
         {mensagem && (
           <p className="mt-2 text-sm text-gray-500">{mensagem}</p>
@@ -47,7 +48,12 @@ export default function PerguntaModal({
             <button
               type="button"
               onClick={aoConfirmar}
-              className="w-full rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700"
+              className={
+                "w-full rounded-md px-4 py-2 text-sm font-semibold text-white transition " +
+                (variante === "positivo"
+                  ? "bg-primaria hover:bg-primaria-escura"
+                  : "bg-red-600 hover:bg-red-700")
+              }
             >
               {textoConfirmar}
             </button>
@@ -56,7 +62,7 @@ export default function PerguntaModal({
           <button
             type="button"
             onClick={aoFechar}
-            className="mt-6 w-full rounded-md bg-[#348953] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2a7044]"
+            className="mt-6 w-full rounded-md bg-primaria px-4 py-2 text-sm font-semibold text-white transition hover:bg-primaria-escura"
           >
             Ok
           </button>

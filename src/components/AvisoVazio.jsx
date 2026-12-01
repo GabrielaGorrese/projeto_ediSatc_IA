@@ -6,8 +6,8 @@ export default function AvisoVazio({
 }){
   return (
     <span className={`flex flex-col items-center justify-center ${iconClassName}`}>
-        <ExclamationCircleIcon className="mx-auto h-12 w-12 text-[#a7abb5] stroke-1" />
-        <p className="mt-1 text-center text-gray-400">{mensagem}</p>
+        <ExclamationCircleIcon className="mx-auto h-12 w-12 text-gray-500 stroke-1" />
+        <p className="mt-1 text-center text-gray-500">{mensagem}</p>
     </span>
   );
 }

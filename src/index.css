@@ -2,26 +2,47 @@
 @import "tailwindcss";
 
 
+/* Identidade visual do WebNIT SATC: use sempre estes nomes em vez de cores
+   escritas à mão (ex.: text-primaria, bg-primaria/10, border-perigo). */
 @theme {
-  --color-titulo: #2C382D;
+  /* verde da marca */
+  --color-primaria: #348953;
+  --color-primaria-escura: #2a7044;   /* hover de botões */
+  --color-primaria-clara: #4db577;    /* bordas de chips/etiquetas */
+  --color-primaria-suave: #c0e5ba;    /* fundo de chips/etiquetas */
+  --color-primaria-fundo: #eef1ec;    /* fundos levemente esverdeados */
+
+  /* barra lateral */
+  --color-marca: #1b4d3b;
+  --color-marca-escura: #143a2d;
+
+  /* textos e ícones */
+  --color-texto: #2c382d;
+  --color-titulo: #2c382d;
+  --color-texto-suave: #414f42;
+  --color-icone: #b1b1b1;
+
+  /* ações destrutivas e erros */
+  --color-perigo: #c43114;
+  --color-sucesso: #006c10;   /* variação positiva em indicadores */
+
+  /* superfícies e linhas */
   --color-cinza: #fafafa;
+  --color-cinza-medio: #f3f3f3;
+  --color-cinza-escuro: #e9e9e9;
+  --color-divisor: #cccccc;
+  --color-avatar: #e3e6ea;
 
   --color-bordaLight: #e0e0e0;
   --color-borda: #e0e0e0;
   --color-bordaDark: #a4a4a4;
 
-  --animate-fade-in-up: fadeInUp 0.3s ease-out forwards;
+  --animate-aviso: entrarAviso 0.25s ease-out;
 }
 
-@keyframes fadeInUp {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, 10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
+@keyframes entrarAviso {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 :root {

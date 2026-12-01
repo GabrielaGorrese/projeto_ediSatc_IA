@@ -19,7 +19,7 @@ export default function CadastrarProjeto() {
         <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
             <Header modo="voltar"/>
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-2xl font-bold text-[#2C382D]">Título</h2>
+                <h2 className="text-2xl font-bold text-texto">Título</h2>
             </div>
         </main>
         

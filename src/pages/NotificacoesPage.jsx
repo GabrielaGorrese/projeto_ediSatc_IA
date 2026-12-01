@@ -1,5 +1,7 @@
+import { EsqueletoLista } from "../components/Esqueleto.jsx";
+import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import { apiFetch } from "../api/client.js";
@@ -7,6 +9,8 @@ import { BellIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/solid"
 import { EnvelopeIcon } from "@heroicons/react/24/outline";
 
 export default function NotificacoesPage() {
+  useTitulo("Notificações");
+    const navigate = useNavigate();
     const [notificacoes, setNotificacoes] = useState([]);
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState(null);
@@ -54,7 +58,7 @@ export default function NotificacoesPage() {
                             <Link
                                 key={i}
                                 to={`/projetos/${projetoId}`}
-                                className="font-semibold text-[#348953] hover:underline"
+                                className="font-semibold text-primaria hover:underline"
                                 onClick={(e) => e.stopPropagation()}
                             >
                                 {parte.slice(2, -2)}
@@ -68,6 +72,13 @@ export default function NotificacoesPage() {
                 )}
             </>
         );
+    }
+
+    // Notificações com link (ex.: novos editais na triagem) levam à página ao clicar.
+    function abrirNotificacao(notif) {
+        if (!notif.link) return;
+        marcarComoLida(notif);
+        navigate(notif.link);
     }
 
     async function marcarComoLida(notif) {
@@ -102,16 +113,16 @@ export default function NotificacoesPage() {
             <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
                 <Header modo="voltar" />
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                    <h2 className="text-3xl font-bold text-[#2C382D]">Notificações</h2>
+                    <h2 className="text-3xl font-bold text-texto">Notificações</h2>
                 </div>
 
                 <div className="mt-8">
                     {carregando ? (
-                        <p className="text-center text-gray-500">Carregando notificações...</p>
+                        <EsqueletoLista />
                     ) : erro ? (
                         <p className="text-center text-red-500">{erro}</p>
                     ) : notificacoes.length === 0 ? (
-                        <p className="text-center text-gray-400">Nenhuma notificação por aqui.</p>
+                        <p className="text-center text-gray-500">Nenhuma notificação por aqui.</p>
                     ) : (
                         <ul className="space-y-2">
                             {notificacoes.map((n) => (
@@ -119,20 +130,30 @@ export default function NotificacoesPage() {
                                     key={n.id}
                                     className={
                                         "flex items-center gap-2 rounded-md border border-borda px-4 py-3 text-sm " +
-                                        (n.lida ? "bg-cinza text-gray-500" : "font-medium text-[#2C382D]")
+                                        (n.lida ? "bg-cinza text-gray-500" : "font-medium text-texto")
                                     }
                                 >
                                     <BellIcon className={
                                                    "pt-0.5 mr-1 h-5 w-5 shrink-0 " +
-                                                   (n.lida ? "text-gray-400" : "text-[#348953]")
+                                                   (n.lida ? "text-gray-500" : "text-primaria")
                                                 } />
-                                    <span className="flex-1"><MensagemComNegrito texto={n.mensagem} projetoId={n.projeto_id} /></span>
-                                    <span className="text-xs text-gray-400">{formatarDataBR(n.criado_em)}</span>
+                                    {n.link ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirNotificacao(n)}
+                                            className="flex-1 cursor-pointer text-left hover:text-primaria"
+                                        >
+                                            <MensagemComNegrito texto={n.mensagem} />
+                                        </button>
+                                    ) : (
+                                        <span className="flex-1"><MensagemComNegrito texto={n.mensagem} projetoId={n.projeto_id} /></span>
+                                    )}
+                                    <span className="text-xs text-gray-500">{formatarDataBR(n.atualizado_em || n.criado_em)}</span>
                                     <span className="w-4 ml-2 mr-1 flex items-center justify-center">
                                         {!n.lida && (
                                             <CheckCircleIcon
                                                 onClick={() => marcarComoLida(n)}
-                                                className="h-6 w-6 shrink-0 cursor-pointer text-[#348953]"
+                                                className="h-6 w-6 shrink-0 cursor-pointer text-primaria"
                                             />
                                         )}
                                     </span>

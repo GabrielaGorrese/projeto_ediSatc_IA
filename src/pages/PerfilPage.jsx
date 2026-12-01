@@ -1,57 +1,223 @@
-import { useState, useEffect, useRef } from "react";
+import { EsqueletoPagina } from "../components/Esqueleto.jsx";
+import useTitulo from "../hooks/useTitulo.js";
+import { avisar } from "../components/Avisos.jsx";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { apiFetch, API_URL } from "../api/client.js";
 import { Link, useParams } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { UserIcon, ShieldCheckIcon, FolderIcon, CameraIcon } from "@heroicons/react/24/solid";
+import {
+  UserIcon,
+  ShieldCheckIcon,
+  FolderIcon,
+  CameraIcon,
+  EnvelopeIcon,
+  CalendarDaysIcon,
+  PencilSquareIcon,
+} from "@heroicons/react/24/solid";
 import AvisoVazio from "../components/AvisoVazio.jsx";
+import { SeloStatusProjeto } from "../components/Selo.jsx";
+import PrazoAvaliacao from "../components/PrazoAvaliacao.jsx";
+import SeletorChips from "../components/SeletorChips.jsx";
+import Secao, { BOTAO } from "../components/Secao.jsx";
+import { AREAS_INTERESSE } from "../constants/projeto.js";
+import EditarPerfilModal from "../components/EditarPerfilModal.jsx";
 
-function formatarData(dataStr) {
-  if (!dataStr) return "";
-  const d = new Date(dataStr);
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
-}
-
-const STATUS_ESTILO = {
-  aprovado: "border-green-200 bg-green-50 text-green-800",
-  pendente: "border-amber-200 bg-amber-50 text-amber-800",
+const CARGOS = {
+  GERENTE: { nome: "Gerente", Icone: ShieldCheckIcon },
+  COLABORADOR: { nome: "Colaborador", Icone: UserIcon },
 };
 
-function ProjetoCard({ projeto }) {
-  const estiloStatus = STATUS_ESTILO[projeto.status] ?? "border-gray-200 bg-gray-50 text-gray-600";
+const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const moedaCompacta = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 
+function membroDesde(dataStr) {
+  if (!dataStr) return null;
+  const d = new Date(dataStr);
+  return isNaN(d) ? null : d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+}
+
+// Foto do usuário. PNGs com fundo transparente ganham um fundo claro,
+// para não ficarem "vazados" sobre o banner verde.
+function Avatar({ usuario, versao, editavel, enviando, onEscolher, onErro, erro }) {
+  const tamanho = "h-28 w-28 sm:h-32 sm:w-32";
+  return (
+    <div
+      className={`group/foto relative shrink-0 rounded-full bg-white p-1 shadow-md ${tamanho} ${editavel ? "cursor-pointer" : ""}`}
+      onClick={editavel ? onEscolher : undefined}
+      role={editavel ? "button" : undefined}
+      tabIndex={editavel ? 0 : undefined}
+      aria-label={editavel ? "Alterar foto de perfil" : undefined}
+      onKeyDown={(e) => editavel && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onEscolher())}
+    >
+      {usuario.foto_perfil && !erro ? (
+        <img
+          src={`${API_URL}/usuarios/${usuario.id}/foto?v=${versao}`}
+          alt={`Foto de ${usuario.nome}`}
+          onError={onErro}
+          className="h-full w-full rounded-full bg-primaria-fundo object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center rounded-full bg-primaria-fundo text-4xl font-bold text-primaria">
+          {usuario.nome?.charAt(0)?.toUpperCase() ?? "?"}
+        </div>
+      )}
+
+      {editavel && (
+        <div
+          className={
+            "absolute inset-1 flex flex-col items-center justify-center gap-1 rounded-full bg-black/50 text-white transition " +
+            (enviando ? "opacity-100" : "opacity-0 group-hover/foto:opacity-100 group-focus-visible/foto:opacity-100")
+          }
+        >
+          <CameraIcon className="h-6 w-6" />
+          <span className="text-[11px] font-medium">{enviando ? "Enviando..." : "Alterar foto"}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Numero({ valor, rotulo, title }) {
+  return (
+    <div className="rounded-lg border border-borda bg-white px-4 py-3" title={title}>
+      <p className="whitespace-nowrap text-xl font-bold tabular-nums text-texto sm:text-2xl">{valor}</p>
+      <p className="mt-0.5 text-xs text-gray-500">{rotulo}</p>
+    </div>
+  );
+}
+
+function Area({ children }) {
+  return (
+    <span className="inline-block rounded border border-primaria-clara bg-primaria-suave/25 px-3 py-1 text-sm font-bold text-primaria">
+      {children}
+    </span>
+  );
+}
+
+function AreasInteresse({ usuario, editavel, onSalvo }) {
+  const [editando, setEditando] = useState(false);
+  const [selecao, setSelecao] = useState(usuario.tag ?? []);
+  const [salvando, setSalvando] = useState(false);
+  const atuais = usuario.tag ?? [];
+
+  // áreas antigas que não estão mais na lista padrão continuam selecionáveis
+  const opcoes = useMemo(
+    () => [...new Set([...AREAS_INTERESSE, ...atuais])].map((a) => ({ valor: a, label: a })),
+    [atuais]
+  );
+
+  function abrir() {
+    setSelecao(atuais);
+    setEditando(true);
+  }
+
+  async function salvar() {
+    if (selecao.length === 0) {
+      avisar("Escolha pelo menos uma área.", "erro");
+      return;
+    }
+    setSalvando(true);
+    try {
+      const res = await apiFetch(`/usuarios/${usuario.id}/areas?autor_id=${usuario.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ tag: selecao }),
+      });
+      onSalvo(res.tag);
+      setEditando(false);
+      avisar("Áreas de interesse atualizadas.");
+    } catch (err) {
+      avisar(err.message || "Não foi possível salvar as áreas.", "erro");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <Secao
+      titulo="Áreas de interesse"
+      descricao={
+        editavel
+          ? "Você é avisado quando um edital destas áreas é publicado."
+          : "Áreas em que esta pessoa atua ou tem interesse."
+      }
+      acao={
+        editavel &&
+        !editando && (
+          <button type="button" onClick={abrir} className={BOTAO.neutro}>
+            <PencilSquareIcon className="h-4 w-4" />
+            Editar
+          </button>
+        )
+      }
+    >
+      {editando ? (
+        <>
+          <SeletorChips opcoes={opcoes} selecionados={selecao} onChange={setSelecao} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" onClick={salvar} disabled={salvando} className={BOTAO.primario}>
+              {salvando ? "Salvando..." : "Salvar"}
+            </button>
+            <button type="button" onClick={() => setEditando(false)} disabled={salvando} className={BOTAO.neutro}>
+              Cancelar
+            </button>
+          </div>
+        </>
+      ) : atuais.length === 0 ? (
+        <p className="text-sm text-gray-500">
+          Nenhuma área informada.
+          {editavel && " Escolha suas áreas para receber avisos de novos editais."}
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {atuais.map((a) => (
+            <Area key={a}>{a}</Area>
+          ))}
+        </div>
+      )}
+    </Secao>
+  );
+}
+
+function ProjetoCard({ projeto }) {
+  const valor = Number(projeto.valor);
   return (
     <Link
       to={`/projetos/${projeto.id}`}
-      className="group relative flex items-center overflow-hidden rounded-lg border border-borda bg-white pl-4 pr-4 py-3 shadow-sm hover:border-[#348953] hover:shadow-md"
+      className="group flex flex-col gap-2 rounded-lg border border-borda bg-white p-4 shadow-sm transition hover:border-primaria hover:shadow-md"
     >
-      <FolderIcon className="h-5 w-5 shrink-0 text-[#B1B1B1]" />
-      <div className="flex flex-1 flex-col gap-1 pl-3">
-        <p className="text-xs text-gray-400">
-          {projeto.edital_codigo ?? "não vinculado"}
-        </p>
-        <p className="text-sm font-semibold text-[#2C382D] line-clamp-1">
-          {projeto.nome}
-        </p>
-        <span
-          className={`mt-1 inline-block w-fit rounded-md border px-2 py-0.5 text-[11px] capitalize font-medium ${estiloStatus}`}
-        >
-          {projeto.status}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <FolderIcon className="mt-0.5 h-5 w-5 shrink-0 text-icone" />
+          <p className="line-clamp-2 text-sm font-semibold text-texto group-hover:text-primaria">{projeto.nome}</p>
+        </div>
+        <SeloStatusProjeto status={projeto.status} className="shrink-0" />
+      </div>
+      <p className="truncate text-xs text-gray-500" title={projeto.edital_titulo || undefined}>
+        {projeto.edital_codigo ? `Edital N° ${projeto.edital_codigo}` : "Edital não vinculado"}
+        {projeto.edital_organizacao && ` · ${projeto.edital_organizacao}`}
+      </p>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-gray-500">
+        <span className="tabular-nums">
+          {valor ? moeda.format(valor) : "Sem valor informado"} ·{" "}
+          {new Date(projeto.criado_em).toLocaleDateString("pt-BR")}
         </span>
+        <PrazoAvaliacao projeto={projeto} />
       </div>
     </Link>
   );
 }
 
-function AbaProjetos({ abaAtiva, setAbaAtiva, totalSolicitante, totalMembro }) {
-  const abas = [
-    { key: "solicitante", label: "Criados por você", total: totalSolicitante },
-    { key: "membro", label: "Como membro", total: totalMembro },
-  ];
+function AbaProjetos({ abaAtiva, setAbaAtiva, abas }) {
   const indiceAtivo = abas.findIndex((a) => a.key === abaAtiva);
 
   return (
-    <div className="relative grid grid-cols-2 gap-1 rounded-lg bg-[#EEF1EC] p-1">
+    <div role="tablist" className="relative grid grid-cols-2 gap-1 rounded-lg bg-primaria-fundo p-1 sm:max-w-md">
       <div
         className="absolute inset-y-1 w-[calc(50%-4px)] rounded-md bg-white shadow-sm transition-transform duration-300 ease-out"
         style={{ transform: `translateX(calc(${indiceAtivo * 100}% + ${indiceAtivo * 8}px))` }}
@@ -59,17 +225,19 @@ function AbaProjetos({ abaAtiva, setAbaAtiva, totalSolicitante, totalMembro }) {
       {abas.map((aba) => (
         <button
           key={aba.key}
+          role="tab"
+          aria-selected={abaAtiva === aba.key}
           onClick={() => setAbaAtiva(aba.key)}
           className={
-            "relative z-10 flex items-center justify-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-semibold transition-colors duration-200 cursor-pointer " +
-            (abaAtiva === aba.key ? "text-[#2C382D]" : "text-gray-500 hover:text-gray-700")
+            "relative z-10 flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors duration-200 " +
+            (abaAtiva === aba.key ? "text-texto" : "text-gray-500 hover:text-gray-700")
           }
         >
           {aba.label}
           <span
             className={
               "rounded-full px-1.5 py-0.5 text-[11px] font-bold " +
-              (abaAtiva === aba.key ? "bg-[#348953] text-white" : "bg-gray-200 text-gray-500")
+              (abaAtiva === aba.key ? "bg-primaria text-white" : "bg-gray-200 text-gray-500")
             }
           >
             {aba.total}
@@ -81,11 +249,12 @@ function AbaProjetos({ abaAtiva, setAbaAtiva, totalSolicitante, totalMembro }) {
 }
 
 export default function PerfilPage() {
+  useTitulo("Perfil");
   const { id } = useParams();
-  const usuarioLocal = JSON.parse(localStorage.getItem("usuario") || "{}");
+  const usuarioLocal = useMemo(() => JSON.parse(localStorage.getItem("usuario") || "{}"), []);
 
   const idAlvo = id ?? usuarioLocal.id;
-  const ehProprioPerfil = idAlvo == usuarioLocal.id;
+  const ehProprioPerfil = String(idAlvo) === String(usuarioLocal.id);
 
   const [usuario, setUsuario] = useState(null);
   const [projetos, setProjetos] = useState({ solicitante: [], membro: [] });
@@ -94,192 +263,210 @@ export default function PerfilPage() {
   const [abaAtiva, setAbaAtiva] = useState("solicitante");
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [fotoVersion, setFotoVersion] = useState(Date.now());
+  const [editandoPerfil, setEditandoPerfil] = useState(false);
   const inputFotoRef = useRef(null);
-  const [toast, setToast] = useState(null);
-
-  const ICONE_CARGO = {
-    GERENTE: ShieldCheckIcon,
-    COLABORADOR: UserIcon,
-  };
 
   useEffect(() => {
     if (!idAlvo) {
       setCarregando(false);
       return;
     }
-
-    Promise.all([
-      apiFetch(`/usuarios/${idAlvo}`),
-      apiFetch(`/usuarios/${idAlvo}/projetos/meus`),
-    ])
+    setCarregando(true);
+    setErroFoto(false);
+    setAbaAtiva("solicitante");
+    Promise.all([apiFetch(`/usuarios/${idAlvo}`), apiFetch(`/usuarios/${idAlvo}/projetos/meus`)])
       .then(([dadosUsuario, dadosProjetos]) => {
         setUsuario(dadosUsuario);
         setProjetos({
-          solicitante: dadosProjetos.como_solicitante ?? dadosProjetos.solicitante ?? [],
-          membro: dadosProjetos.como_membro ?? dadosProjetos.membro ?? [],
+          solicitante: dadosProjetos.como_solicitante ?? [],
+          membro: dadosProjetos.como_membro ?? [],
         });
       })
-      .catch((err) => console.error("Erro ao carregar perfil:", err))
+      .catch((err) => {
+        console.error("Erro ao carregar perfil:", err);
+        setUsuario(null);
+      })
       .finally(() => setCarregando(false));
   }, [idAlvo]);
 
-  function mostrarToast(mensagem, tipo = "sucesso") {
-    setToast({ tipo, mensagem });
-    setTimeout(() => setToast(null), 3000);
-  }
+  const resumo = useMemo(() => {
+    const todos = [...projetos.solicitante, ...projetos.membro];
+    return {
+      aprovados: todos.filter((p) => p.status === "aprovado").length,
+      valorSolicitado: projetos.solicitante.reduce((s, p) => s + (Number(p.valor) || 0), 0),
+    };
+  }, [projetos]);
 
   async function handleFotoSelecionada(e) {
-  const arquivo = e.target.files?.[0];
-  if (!arquivo || !usuario) return;
+    const arquivo = e.target.files?.[0];
+    if (!arquivo || !usuario) return;
 
-  const formData = new FormData();
-  formData.append("foto", arquivo);
+    const formData = new FormData();
+    formData.append("foto", arquivo);
 
-  setEnviandoFoto(true);
-  try {
-    const resposta = await fetch(`${API_URL}/usuarios/${usuario.id}/foto`, {
-      method: "POST",
-      body: formData,
-    });
-
-    if (!resposta.ok) {
-      const erro = await resposta.text();
-      throw new Error(`Falha no upload (${resposta.status}): ${erro}`);
+    setEnviandoFoto(true);
+    try {
+      const resposta = await fetch(`${API_URL}/usuarios/${usuario.id}/foto`, { method: "POST", body: formData });
+      if (!resposta.ok) {
+        const erro = await resposta.text();
+        throw new Error(`Falha no upload (${resposta.status}): ${erro}`);
+      }
+      const dados = await resposta.json();
+      setErroFoto(false);
+      setFotoVersion(Date.now());
+      setUsuario((prev) => ({ ...prev, foto_perfil: dados.foto_perfil }));
+      avisar("Foto de perfil atualizada!");
+    } catch (err) {
+      console.error("Erro ao atualizar foto de perfil:", err);
+      avisar("Não foi possível atualizar a foto. Tente novamente.", "erro");
+    } finally {
+      setEnviandoFoto(false);
+      e.target.value = "";
     }
-
-    const dados = await resposta.json();
-    setErroFoto(false);
-    setFotoVersion(Date.now());
-    setUsuario((prev) => ({ ...prev, foto_perfil: dados.foto_perfil }));
-    mostrarToast("Foto de perfil atualizada com sucesso!");
-  } catch (err) {
-    console.error("Erro ao atualizar foto de perfil:", err);
-    mostrarToast("Não foi possível atualizar a foto. Tente novamente.", "erro");
-  } finally {
-    setEnviandoFoto(false);
-    e.target.value = "";
   }
-}
+
+  // mantém a sessão local (barra lateral, cabeçalho etc.) em dia com o perfil
+  function atualizarSessao(campos) {
+    if (!ehProprioPerfil) return;
+    const sessao = JSON.parse(localStorage.getItem("usuario") || "{}");
+    localStorage.setItem("usuario", JSON.stringify({ ...sessao, ...campos }));
+  }
+
+  function areasSalvas(tag) {
+    atualizarSessao({ tag });
+    setUsuario((prev) => ({ ...prev, tag }));
+  }
+
+  function dadosSalvos(atualizado, { senhaAlterada }) {
+    atualizarSessao({ nome: atualizado.nome, email: atualizado.email });
+    setUsuario((prev) => ({ ...prev, nome: atualizado.nome, email: atualizado.email }));
+    setEditandoPerfil(false);
+    avisar(senhaAlterada ? "Perfil e senha atualizados." : "Perfil atualizado.");
+  }
 
   const listaAtiva = abaAtiva === "solicitante" ? projetos.solicitante : projetos.membro;
+  const cargo = CARGOS[usuario?.cargo] ?? { nome: usuario?.cargo, Icone: UserIcon };
+  const desde = membroDesde(usuario?.criado_em);
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
       <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <div className="w-full">
-          <Header modo="voltar" />
+      <main className="mx-auto w-full max-w-8xl flex-1 overflow-y-auto rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
+        <Header modo="voltar" />
 
-          {carregando ? (
-            <p className="mt-10 text-center text-gray-500">Carregando perfil...</p>
-          ) : !usuario ? (
-            <p className="mt-10 text-center text-gray-400">Não foi possível carregar o perfil.</p>
-          ) : (
-            <>
-              <div className="relative">
-                <div className="-mt-4 h-32 w-full rounded-lg bg-gradient-to-r from-[#1B4D3B] to-[#143A2D]" />
-
-                <div className="flex flex-col items-center gap-4 px-4 sm:flex-row sm:items-end sm:px-6">
-                  <div className="-mt-16 shrink-0 sm:-mt-20">
-                    <div
-                      className={`group/foto relative h-32 w-32 sm:h-36 sm:w-36 ${
-                        ehProprioPerfil ? "cursor-pointer" : ""
-                      }`}
-                      onClick={() => ehProprioPerfil && inputFotoRef.current?.click()}
-                    >
-                      {usuario.foto_perfil && !erroFoto ? (
-                        <img
-                          src={`${API_URL}/usuarios/${usuario.id}/foto?v=${fotoVersion}`}
-                          alt={`Foto de ${usuario.nome}`}
-                          onError={() => setErroFoto(true)}
-                          className="h-32 w-32 rounded-full border-4 border-white object-cover shadow-md sm:h-36 sm:w-36"
-                        />
-                      ) : (
-                        <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-white bg-[#EEF1EC] text-3xl font-bold text-[#348953] shadow-md sm:h-36 sm:w-36">
-                          {usuario.nome?.charAt(0)?.toUpperCase() ?? "?"}
-                        </div>
-                      )}
-
-                      {ehProprioPerfil && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-full text-white opacity-0 transition group-hover/foto:bg-black/50 group-hover/foto:opacity-100">
-                          <CameraIcon className="h-6 w-6" />
-                          <span className="text-[11px] font-medium">
-                            {enviandoFoto ? "Enviando..." : "Alterar foto"}
-                          </span>
-                        </div>
-                      )}
-
-                      {ehProprioPerfil && (
-                        <input
-                          ref={inputFotoRef}
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={handleFotoSelecionada}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-1 flex-col items-center gap-1 pt-3 text-center sm:items-start sm:pt-0 sm:text-left">
-                    <div className="mt-5 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
-                      <h2 className="text-2xl font-bold tracking-tight text-[#2C382D] sm:text-3xl">
-                        {usuario.nome}
-                      </h2>
-                      {usuario.cargo &&
-                        (() => {
-                          const IconeCargo = ICONE_CARGO[usuario.cargo] ?? UserIcon;
-                          return (
-                            <span className="mt-1 flex items-center gap-1.5 rounded-md border border-[#348953]/25 bg-[#348953]/10 px-2.5 py-1 text-xs font-semibold text-[#2C6B41]">
-                              <IconeCargo className="h-3.5 w-3.5" />
-                              {usuario.cargo}
-                            </span>
-                          );
-                        })()}
-                    </div>
-                    <p className="pb-5 text-sm text-gray-500">{usuario.email}</p>
-                  </div>
-                </div>
-              </div>
-
-              <section>
-                <h3 className="mt-8 flex items-center gap-2 text-lg font-bold text-[#2C382D]">
-                  <FolderIcon className="h-5 w-5 text-[#348953]" />
-                  Projetos
-                </h3>
-
-                <div className="mt-4 rounded-xl border border-bordaLight bg-cinza p-4 sm:p-5">
-                  <AbaProjetos
-                    abaAtiva={abaAtiva}
-                    setAbaAtiva={setAbaAtiva}
-                    totalSolicitante={projetos.solicitante.length}
-                    totalMembro={projetos.membro.length}
+        {carregando ? (
+          <EsqueletoPagina secoes={2} />
+        ) : !usuario ? (
+          <p className="mt-10 text-center text-gray-500">Não foi possível carregar o perfil.</p>
+        ) : (
+          <div className="pb-8">
+            {/* Cabeçalho do perfil */}
+            <section className="overflow-hidden rounded-xl border border-borda bg-white">
+              <div className="h-24 bg-gradient-to-r from-marca to-marca-escura sm:h-28" />
+              <div className="flex flex-col items-center gap-4 px-5 pb-6 sm:flex-row sm:items-end sm:gap-6 sm:px-6">
+                <div className="-mt-14 sm:-mt-16">
+                  <Avatar
+                    usuario={usuario}
+                    versao={fotoVersion}
+                    editavel={ehProprioPerfil}
+                    enviando={enviandoFoto}
+                    erro={erroFoto}
+                    onErro={() => setErroFoto(true)}
+                    onEscolher={() => !enviandoFoto && inputFotoRef.current?.click()}
                   />
-
-                  {listaAtiva.length === 0 ? (
-                    <AvisoVazio mensagem="Nenhum projeto cadastrado." iconClassName="mt-8 mb-4" />
-                  ) : (
-                    <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {listaAtiva.map((p) => (
-                        <ProjetoCard key={p.id} projeto={p} />
-                      ))}
-                    </div>
+                  {ehProprioPerfil && (
+                    <input
+                      ref={inputFotoRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={handleFotoSelecionada}
+                    />
                   )}
                 </div>
-              </section>
 
-              {toast && (
-                <div
-                  className={`fixed bottom-6 left-1/2 z-50 rounded-lg px-4 py-3 text-sm font-medium text-white shadow-lg animate-fade-in-up ${
-                    toast.tipo === "erro" ? "bg-red-600" : "bg-[#348953]"
-                  }`}
-                >
-                  {toast.mensagem}
+                <div className="min-w-0 flex-1 text-center sm:pb-1 sm:pt-5 sm:text-left">
+                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:justify-start">
+                    <h1 className="text-2xl font-bold tracking-tight text-texto sm:text-3xl">{usuario.nome}</h1>
+                    {usuario.cargo && (
+                      <span className="flex items-center gap-1.5 rounded-md border border-primaria/25 bg-primaria/10 px-2.5 py-1 text-xs font-semibold text-primaria-escura">
+                        <cargo.Icone className="h-3.5 w-3.5" />
+                        {cargo.nome}
+                      </span>
+                    )}
+                    {ehProprioPerfil && <span className="text-xs text-gray-400">(você)</span>}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-gray-500 sm:justify-start">
+                    <a href={`mailto:${usuario.email}`} className="flex items-center gap-1.5 hover:text-primaria">
+                      <EnvelopeIcon className="h-4 w-4 text-icone" />
+                      {usuario.email}
+                    </a>
+                    {desde && (
+                      <span className="flex items-center gap-1.5">
+                        <CalendarDaysIcon className="h-4 w-4 text-icone" />
+                        No WebNIT desde {desde}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {ehProprioPerfil && (
+                  <button type="button" onClick={() => setEditandoPerfil(true)} className={`${BOTAO.neutro} sm:mb-1`}>
+                    <PencilSquareIcon className="h-4 w-4" />
+                    Editar perfil
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 border-t border-borda bg-cinza px-5 py-4 sm:px-6 lg:grid-cols-4">
+                <Numero valor={projetos.solicitante.length} rotulo="Projetos criados" />
+                <Numero valor={projetos.membro.length} rotulo="Participações em equipes" />
+                <Numero valor={resumo.aprovados} rotulo="Projetos aprovados" />
+                <Numero
+                  valor={resumo.valorSolicitado ? moedaCompacta.format(resumo.valorSolicitado) : "—"}
+                  rotulo="Valor solicitado"
+                  title={resumo.valorSolicitado ? moeda.format(resumo.valorSolicitado) : undefined}
+                />
+              </div>
+            </section>
+
+            <AreasInteresse usuario={usuario} editavel={ehProprioPerfil} onSalvo={areasSalvas} />
+
+            <Secao titulo="Projetos">
+              <AbaProjetos
+                abaAtiva={abaAtiva}
+                setAbaAtiva={setAbaAtiva}
+                abas={[
+                  { key: "solicitante", label: ehProprioPerfil ? "Criados por você" : "Criados", total: projetos.solicitante.length },
+                  { key: "membro", label: "Como membro", total: projetos.membro.length },
+                ]}
+              />
+
+              {listaAtiva.length === 0 ? (
+                <AvisoVazio
+                  mensagem={
+                    abaAtiva === "solicitante" ? "Nenhum projeto criado ainda." : "Ainda não participa de nenhuma equipe."
+                  }
+                  iconClassName="mt-8 mb-4"
+                />
+              ) : (
+                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {listaAtiva.map((p) => (
+                    <ProjetoCard key={p.id} projeto={p} />
+                  ))}
                 </div>
               )}
-            </>
-          )}
-        </div>
+            </Secao>
+          </div>
+        )}
+        {usuario && ehProprioPerfil && (
+          <EditarPerfilModal
+            aberto={editandoPerfil}
+            usuario={usuario}
+            aoFechar={() => setEditandoPerfil(false)}
+            aoSalvar={dadosSalvos}
+          />
+        )}
       </main>
     </div>
   );

@@ -1,3 +1,5 @@
+import { EsqueletoCards } from "../components/Esqueleto.jsx";
+import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
@@ -5,7 +7,6 @@ import EditalCardLista, { parseData, statusEdital } from "../components/EditalCa
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
-import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import AvisoVazio from "../components/AvisoVazio.jsx";
 
 const POR_PAGINA = 9;
@@ -47,8 +48,8 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
       className={
         "inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold transition " +
         (ativo
-          ? "border-[#348953] bg-[#348953]/10 text-[#348953] "
-          : "border-[#D3D3D3] bg-white text-[#2C382D] hover:bg-gray-50 ") +
+          ? "border-primaria bg-primaria/10 text-primaria "
+          : "border-divisor bg-white text-texto hover:bg-gray-50 ") +
         className
       }
     >
@@ -60,6 +61,7 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
 }
 
 export default function ProjetosAprovados() {
+  useTitulo("Projetos aprovados");
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -201,7 +203,7 @@ export default function ProjetosAprovados() {
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-3xl font-bold tracking-tight text-[#2C382D] mb-3">Projetos aprovados</h2>
+          <h2 className="text-3xl font-bold tracking-tight text-texto mb-3">Projetos aprovados</h2>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
@@ -243,7 +245,7 @@ export default function ProjetosAprovados() {
         </div>
 
         {carregando ? (
-          <p className="mt-10 text-center text-gray-500">Carregando projetos...</p>
+          <EsqueletoCards className="mt-6" quantidade={4} />
         ) : editaisFiltrados.length === 0 ? (
           <>
             <AvisoVazio mensagem="Nenhum projeto aprovado encontrado." />
@@ -268,19 +270,19 @@ export default function ProjetosAprovados() {
                   type="button"
                   aria-label="Página anterior"
                   onClick={() => setPagina((p) => Math.max(1, p - 1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-[#2C382D] transition hover:bg-gray-100 disabled:opacity-30"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-texto transition hover:bg-gray-100 disabled:opacity-30"
                   disabled={pagina === 1}
                 >
                   <Chevron dir="left" />
                 </button>
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#348953] text-lg font-semibold text-white">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primaria text-lg font-semibold text-white">
                   {pagina}
                 </span>
                 <button
                   type="button"
                   aria-label="Próxima página"
                   onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-[#2C382D] transition hover:bg-gray-100 disabled:opacity-30"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-texto transition hover:bg-gray-100 disabled:opacity-30"
                   disabled={pagina === totalPaginas}
                 >
                   <Chevron dir="right" />

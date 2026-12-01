@@ -1,3 +1,5 @@
+import { EsqueletoCards } from "../components/Esqueleto.jsx";
+import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
@@ -58,8 +60,8 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
       className={
         "inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold transition " +
         (ativo
-          ? "border-[#348953] bg-[#348953]/10 text-[#348953] "
-          : "border-[#D3D3D3] bg-white text-[#2C382D] hover:bg-gray-50 ") +
+          ? "border-primaria bg-primaria/10 text-primaria "
+          : "border-divisor bg-white text-texto hover:bg-gray-50 ") +
         className
       }
     >
@@ -83,6 +85,7 @@ const MENSAGENS_VAZIO = {
 };
 
 export default function Projetos() {
+  useTitulo("Projetos");
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -254,20 +257,20 @@ export default function Projetos() {
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
         <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-[#2C382D] mb-4">
+          <h1 className="text-3xl font-bold text-texto mb-4">
             Projetos
           </h1>
 
-          <div className="flex items-center gap-8">
+          <div className="-mx-1 flex items-center gap-5 overflow-x-auto px-1 pb-1 sm:gap-8">
             {Object.entries(TITULOS).map(([key, titulo]) => (
               <button
                 key={key}
                 onClick={() => trocarModo(key)}
                 className={
-                  "mt-2 -mb-1 pb-0.5 text-lg font-medium transition-all border-b-2 cursor-pointer flex items-center gap-2 " +
+                  "mt-2 -mb-1 pb-0.5 text-lg font-medium transition-all border-b-2 cursor-pointer flex shrink-0 items-center gap-2 whitespace-nowrap " +
                   (modo === key
-                    ? "border-[#2C382D] text-[#2C382D]"
-                    : "border-transparent text-[#2C382D]/40 hover:text-[#2C382D]/70")
+                    ? "border-texto text-texto"
+                    : "border-transparent text-texto/40 hover:text-texto/70")
                 }
               >
                 {titulo}
@@ -275,8 +278,8 @@ export default function Projetos() {
                   className={
                     "rounded-full px-2 py-0.5 text-xs font-semibold " +
                     (modo === key
-                      ? "bg-[#2C382D]/10 text-[#2C382D]"
-                      : "bg-[#2C382D]/5 text-[#2C382D]/40")
+                      ? "bg-texto/10 text-texto"
+                      : "bg-texto/5 text-texto/40")
                   }
                 >
                   {contagem[key]}
@@ -319,7 +322,7 @@ export default function Projetos() {
         </div>
 
         {carregando ? (
-          <p className="mt-10 text-center text-gray-500">Carregando projetos...</p>
+          <EsqueletoCards className="mt-6" quantidade={4} />
         ) : editaisFiltrados.length === 0 ? (
           <AvisoVazio mensagem={MENSAGENS_VAZIO[modo]} />
         ) : (
@@ -343,19 +346,19 @@ export default function Projetos() {
                   type="button"
                   aria-label="Página anterior"
                   onClick={() => setPagina((p) => Math.max(1, p - 1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-[#2C382D] transition hover:bg-gray-100 disabled:opacity-30"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-texto transition hover:bg-gray-100 disabled:opacity-30"
                   disabled={pagina === 1}
                 >
                   <Chevron dir="left" />
                 </button>
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#348953] text-lg font-semibold text-white">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primaria text-lg font-semibold text-white">
                   {pagina}
                 </span>
                 <button
                   type="button"
                   aria-label="Próxima página"
                   onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-[#2C382D] transition hover:bg-gray-100 disabled:opacity-30"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-texto transition hover:bg-gray-100 disabled:opacity-30"
                   disabled={pagina === totalPaginas}
                 >
                   <Chevron dir="right" />

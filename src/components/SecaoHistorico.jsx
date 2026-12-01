@@ -1,4 +1,6 @@
 import { useState, useRef } from "react";
+import Selo from "./Selo.jsx";
+import { EsqueletoLista } from "./Esqueleto.jsx";
 import { Link } from "react-router-dom";
 import { API_URL } from "../api/client.js";
 import {
@@ -30,7 +32,7 @@ function AvatarUsuario({ usuarioId, nome, tamanho = "h-7 w-7" }) {
 
   if (erro || !usuarioId) {
     return (
-      <span className={`flex ${tamanho} shrink-0 items-center justify-center rounded-full bg-[#EEF1EC] text-xs font-bold text-[#348953]`}>
+      <span className={`flex ${tamanho} shrink-0 items-center justify-center rounded-full bg-primaria-fundo text-xs font-bold text-primaria`}>
         {nome?.charAt(0)?.toUpperCase() ?? "?"}
       </span>
     );
@@ -41,7 +43,7 @@ function AvatarUsuario({ usuarioId, nome, tamanho = "h-7 w-7" }) {
       src={`${API_URL}/usuarios/${usuarioId}/foto`}
       alt={nome}
       onError={() => setErro(true)}
-      className={`${tamanho} shrink-0 rounded-full object-cover`}
+      className={`bg-primaria-fundo ${tamanho} shrink-0 rounded-full object-cover`}
     />
   );
 }
@@ -55,17 +57,15 @@ function CabecalhoAutor({ usuarioId, nome, cargo, usuarioLogadoId, autorProjetoI
     <Link to={destino} className="flex cursor-pointer items-center gap-2 hover:opacity-80">
       <AvatarUsuario usuarioId={usuarioId} nome={nome} />
       <div>
-        <span className="text-sm font-semibold text-[#2C382D]">{nome}</span>
+        <span className="text-sm font-semibold text-texto">{nome}</span>
         {ehAutorProjeto ? (
-          <span className="ml-2 inline-flex items-center gap-1 rounded-md border border-amber-300/60 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-            <StarIcon className="h-3 w-3" />
-            AUTOR
-          </span>
+          <Selo tom="alerta" Icone={StarIcon} className="ml-2">
+            Autor
+          </Selo>
         ) : (
-          <span className="ml-2 inline-flex items-center gap-1 rounded-md border border-[#348953]/25 bg-[#348953]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#2C6B41]">
-            <IconeCargo className="h-3 w-3" />
-            {cargo}
-          </span>
+          <Selo tom="marca" Icone={IconeCargo} className="ml-2 capitalize">
+            {cargo?.toLowerCase()}
+          </Selo>
         )}
       </div>
     </Link>
@@ -79,12 +79,12 @@ function AnexoChip({ item, projetoId }) {
       href={`${API_URL}/projetos/${projetoId}/historico/${item.id}/anexo`}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-borda bg-cinza px-2 py-1 text-xs text-[#2C382D] hover:border-[#348953]"
+      className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-borda bg-cinza px-2 py-1 text-xs text-texto hover:border-primaria"
     >
-      <PaperClipIcon className="h-3.5 w-3.5 text-gray-400" />
+      <PaperClipIcon className="h-3.5 w-3.5 text-gray-500" />
       <span className="truncate">{item.anexo_nome}</span>
       {item.anexo_tamanho != null && (
-        <span className="text-gray-400">({formatarTamanho(item.anexo_tamanho)})</span>
+        <span className="text-gray-500">({formatarTamanho(item.anexo_tamanho)})</span>
       )}
     </a>
   );
@@ -104,7 +104,7 @@ function CampoComentario({ placeholder, enviando, aoEnviar, aoCancelar, autoFoco
 
   return (
     <div>
-      <div className="flex items-center gap-2 border-b border-borda pb-1 transition focus-within:border-[#348953]">
+      <div className="flex items-center gap-2 border-b border-borda pb-1 transition focus-within:border-primaria">
         <input
           type="text"
           autoFocus={autoFoco}
@@ -123,7 +123,7 @@ function CampoComentario({ placeholder, enviando, aoEnviar, aoCancelar, autoFoco
         <button
           type="button"
           onClick={() => inputArquivoRef.current?.click()}
-          className="shrink-0 cursor-pointer text-gray-400 transition hover:text-[#348953]"
+          className="shrink-0 cursor-pointer text-gray-500 transition hover:text-primaria"
           title="Anexar arquivo"
         >
           <PaperClipIcon className="h-4.5 w-4.5" />
@@ -132,7 +132,7 @@ function CampoComentario({ placeholder, enviando, aoEnviar, aoCancelar, autoFoco
           type="button"
           onClick={confirmar}
           disabled={enviando || !texto.trim()}
-          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#348953] text-white transition hover:bg-[#2c7546] disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primaria text-white transition hover:bg-primaria-escura disabled:cursor-not-allowed disabled:opacity-40"
           title="Enviar"
         >
           {enviando ? (
@@ -150,7 +150,7 @@ function CampoComentario({ placeholder, enviando, aoEnviar, aoCancelar, autoFoco
           <button
             type="button"
             onClick={() => setArquivo(null)}
-            className="cursor-pointer text-gray-400 hover:text-[#c43114]"
+            className="cursor-pointer text-gray-500 hover:text-perigo"
             title="Remover anexo"
           >
             <XMarkIcon className="h-3.5 w-3.5" />
@@ -175,10 +175,10 @@ function CampoComentario({ placeholder, enviando, aoEnviar, aoCancelar, autoFoco
 
 function ItemEvento({ item }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-[#348953]/30 bg-[#348953]/5 px-4 py-3">
-      <ShieldCheckIcon className="h-8 w-8 shrink-0 text-[#348953]" />
-      <span className="text-sm font-medium text-[#2C6B41]">{item.mensagem}</span>
-      <span className="ml-auto shrink-0 text-xs text-gray-400">{formatarDataHora(item.criado_em)}</span>
+    <div className="flex items-center gap-3 rounded-lg border border-primaria/30 bg-primaria/5 px-4 py-3">
+      <ShieldCheckIcon className="h-8 w-8 shrink-0 text-primaria" />
+      <span className="text-sm font-medium text-primaria-escura">{item.mensagem}</span>
+      <span className="ml-auto shrink-0 text-xs text-gray-500">{formatarDataHora(item.criado_em)}</span>
     </div>
   );
 }
@@ -215,19 +215,19 @@ function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId,
             <button
               type="button"
               onClick={() => setRespondendo(true)}
-              className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#348953] hover:underline"
+              className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-primaria hover:underline"
             >
               <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
               Responder
             </button>
           )}
-          <span className="text-xs text-gray-400">{formatarDataHora(item.criado_em)}</span>
+          <span className="text-xs text-gray-500">{formatarDataHora(item.criado_em)}</span>
           {podeExcluirComentario && (
             <button
               type="button"
               onClick={() => handleExcluir(item.id)}
               disabled={excluindoId === item.id}
-              className="cursor-pointer text-gray-300 transition hover:text-[#c43114] disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer text-gray-300 transition hover:text-perigo disabled:cursor-not-allowed disabled:opacity-50"
               title="Excluir comentário"
             >
               <TrashIcon className="h-4 w-4" />
@@ -258,7 +258,7 @@ function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId,
         <div className="mt-3 ml-6 rounded-lg border border-borda bg-cinza p-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <ArrowUturnLeftIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+              <ArrowUturnLeftIcon className="h-3.5 w-3.5 shrink-0 text-gray-500" />
               <CabecalhoAutor
                 usuarioId={resposta.usuario_id}
                 nome={resposta.usuario_nome}
@@ -268,13 +268,13 @@ function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId,
               />
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="text-xs text-gray-400">{formatarDataHora(resposta.criado_em)}</span>
+              <span className="text-xs text-gray-500">{formatarDataHora(resposta.criado_em)}</span>
               {podeExcluirResposta && (
                 <button
                   type="button"
                   onClick={() => handleExcluir(resposta.id)}
                   disabled={excluindoId === resposta.id}
-                  className="cursor-pointer text-gray-300 transition hover:text-[#c43114] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer text-gray-300 transition hover:text-perigo disabled:cursor-not-allowed disabled:opacity-50"
                   title="Excluir resposta"
                 >
                   <TrashIcon className="h-4 w-4" />
@@ -333,11 +333,11 @@ export default function SecaoHistorico({
   }
 
   return (
-    <div className="border-t border-borda pt-6">
-      <h3 className="flex items-center gap-2 mt-2 text-lg font-bold text-[#2C382D]">
-        <ChatBubbleLeftRightIcon className="h-5 w-5 text-[#348953]" />
+    <section className="mt-6 rounded-xl border border-borda bg-cinza p-5 sm:p-6">
+      <h2 className="flex items-center gap-2 text-lg font-bold text-texto">
+        <ChatBubbleLeftRightIcon className="h-5 w-5 text-primaria" />
         Histórico e comentários
-      </h3>
+      </h2>
 
       {podeComentar && (
         <div className="mt-4">
@@ -350,11 +350,11 @@ export default function SecaoHistorico({
       )}
 
       {carregando ? (
-        <p className="mt-4 text-sm text-gray-400">Carregando histórico...</p>
+        <EsqueletoLista linhas={3} className="mt-5" />
       ) : itensLinhaDoTempo.length === 0 ? (
         <AvisoVazio mensagem="Nenhuma atividade registrada ainda." iconClassName="mt-6 mb-4" />
       ) : (
-        <div className="mt-5 flex flex-col gap-3 rounded-md border border-borda bg-cinza p-4">
+        <div className="mt-5 flex flex-col gap-3">
           {itensLinhaDoTempo.map((item) =>
             item.tipo === "evento" ? (
               <ItemEvento key={item.id} item={item} />
@@ -376,6 +376,6 @@ export default function SecaoHistorico({
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }

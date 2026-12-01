@@ -17,9 +17,9 @@ export default function ConfirmacaoModal({
         className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <CheckCircleIcon className="mx-auto h-12 w-12 text-[#348953]" />
+        <CheckCircleIcon className="mx-auto h-12 w-12 text-primaria" />
 
-        <h3 className="mt-4 text-lg font-bold text-[#2C382D]">{titulo}</h3>
+        <h3 className="mt-4 text-lg font-bold text-texto">{titulo}</h3>
 
         {mensagem && (
           <p className="mt-2 text-sm text-gray-500">{mensagem}</p>
@@ -28,7 +28,7 @@ export default function ConfirmacaoModal({
         <button
           type="button"
           onClick={aoFechar}
-          className="mt-6 w-full rounded-md bg-[#348953] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2a7044]"
+          className="mt-6 w-full rounded-md bg-primaria px-4 py-2 text-sm font-semibold text-white transition hover:bg-primaria-escura"
         >
           Ok
         </button>

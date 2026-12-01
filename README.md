@@ -1,4 +1,4 @@
-# Sistema Inteligente de Análise de Editais Públicos
+# WebNIT SATC — Sistema Inteligente de Análise de Editais Públicos
 
 Projeto final da disciplina de Inteligência Artificial. Aplicação web que **coleta,
 resume e categoriza automaticamente** editais públicos de fomento usando um modelo
@@ -24,6 +24,7 @@ de interesse do usuário.
 - [Configuração](#configuração)
 - [Como executar](#como-executar)
 - [Como usar](#como-usar)
+- [Triagem de editais](#triagem-de-editais)
 - [Endpoints da API](#endpoints-da-api)
 - [Limitações e observações](#limitações-e-observações)
 
@@ -87,7 +88,9 @@ Detalhe do pipeline ([`pipeline.py`](backend/pipeline.py)):
    novos e erratas.
 4. Descarta editais sem link de PDF e, se `LIMITE_EDITAIS` estiver definido,
    limita a quantidade processada.
-5. Para cada edital: baixa o PDF, **resume com o Gemini** e **grava no banco**.
+5. Para cada edital: baixa o PDF, **resume com o Gemini** e **grava no banco** já
+   marcado como *em triagem* (só gerentes o veem até que seja aceito ou descartado;
+   veja [Triagem de editais](#triagem-de-editais)).
 6. Opcionalmente grava os novos no Google Sheets (se `GRAVAR_SHEETS=true`).
 
 ## Tecnologias
@@ -259,6 +262,23 @@ O frontend ficará disponível em `http://localhost:5173`.
    (FAPESC) roda em segundo plano; aguarde alguns minutos e atualize a lista.
 4. Clique em um edital para ver o detalhamento completo gerado pela IA.
 
+## Triagem de editais
+
+Os editais coletados pelo pipeline **não aparecem para todos**: eles entram em
+*triagem* e só usuários com cargo **GERENTE** os enxergam, na página **Triagem de
+editais** (menu lateral, com contador de pendentes). Ali o gerente pode:
+
+- corrigir os textos gerados pela IA (título, prazos, resumo, áreas, perfis etc.);
+- anexar arquivos complementares (até 25 MB cada);
+- **aceitar**: o edital passa a aparecer na lista de editais para colaboradores e
+  gerentes (com os arquivos anexados);
+- **descartar**: o edital vai para a aba **Arquivados** da triagem (e pode ser desarquivado, voltando para **Pendentes**).
+
+Editais que já existiam antes desse recurso continuam visíveis normalmente. A coluna
+`editais.em_triagem` e a tabela `edital_arquivos` são criadas automaticamente quando
+a API sobe (e quando o pipeline roda). A migração está em
+[`backend/banco/triagem.sql`](backend/banco/triagem.sql) e pode ser repetida sem problemas.
+
 ## Endpoints da API
 
 | Método | Rota | Descrição |
@@ -268,6 +288,14 @@ O frontend ficará disponível em `http://localhost:5173`.
 | `POST` | `/pipeline/executar` | Dispara coleta → resumo → gravação em segundo plano (sempre FAPESC) |
 | `POST` | `/registrar` | Cadastro de usuário |
 | `POST` | `/login` | Autenticação |
+| `GET`  | `/editais/{id}/arquivos` | Arquivos complementares de um edital aceito |
+| `GET`  | `/triagem/editais?usuario_id=&situacao=pendentes\|arquivados` | Editais pendentes (padrão) ou descartados (só gerentes) |
+| `GET`  | `/triagem/editais/contagem?usuario_id=` | Quantidade de pendentes e arquivados |
+| `GET` / `PATCH` | `/triagem/editais/{id}?usuario_id=` | Detalhe / edição dos textos de um edital em triagem |
+| `POST` | `/triagem/editais/{id}/aceitar?usuario_id=` | Aceita o edital (aparece para todos) |
+| `POST` | `/triagem/editais/{id}/descartar?usuario_id=` | Descarta o edital (vai para arquivados) |
+| `POST` | `/triagem/editais/{id}/desarquivar?usuario_id=` | Devolve um edital descartado para os pendentes |
+| `POST` / `DELETE` | `/triagem/editais/{id}/arquivos[/{arquivo_id}]?usuario_id=` | Anexa / remove arquivos |
 
 > O endpoint `/pipeline/executar` ainda aceita o parâmetro `?fonte=`, mas ele é
 > **ignorado**: o pipeline está fixado na FAPESC.

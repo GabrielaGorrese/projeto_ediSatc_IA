@@ -65,6 +65,12 @@ def executar_pipeline(fontes=None):
             print(f"    Salvo no banco (id {novo_id})")
             inseridos += 1
             editais_novos.append(edital)
+            # avisa os gerentes (agrupa editais que chegam dentro de 1 hora)
+            try:
+                repositorio.notificar_edital_em_triagem(conn, edital["titulo"])
+            except Exception as erro:
+                conn.rollback()
+                print(f"    AVISO: não foi possível notificar os gerentes: {erro}")
         else:
             print("    Já existia no banco (ignorado)")
 
