@@ -1,6 +1,6 @@
 import { EsqueletoLista } from "../components/Esqueleto.jsx";
 import useTitulo from "../hooks/useTitulo.js";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ChevronRightIcon, CalendarIcon } from "@heroicons/react/24/solid";
 import {
@@ -10,28 +10,31 @@ import {
   PlusIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, usuarioAtual } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import AvisoVazio from "../components/AvisoVazio.jsx";
 import PerguntaModal from "../components/PerguntaModal.jsx";
 import Selo from "../components/Selo.jsx";
 import BarraFiltros, { BotaoOrdenar, proximaOrdem, ordenarEditais } from "../components/BarraFiltros.jsx";
-import { CategoriaTag, formatarData, statusEdital } from "../components/EditalCard.jsx";
+import CategoriaTag from "../components/CategoriaTag.jsx";
+import { formatarData, statusEdital } from "../utils/datas.js";
+import { classesDoTom } from "../components/Selo.jsx";
+import useExecucaoPipeline, { TOM_STATUS, horaDe } from "../hooks/useExecucaoPipeline.js";
 
 // Página exclusiva de gerentes: editais coletados pela IA que ainda aguardam
 // revisão (Pendentes) e os que foram descartados (Arquivados). O servidor também
 // confere o cargo; este redirecionamento é só conforto.
 export default function EditaisTriagem() {
   useTitulo("Triagem de editais");
-  const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+  const usuario = usuarioAtual();
   if (!usuario.id) return <Navigate to="/" replace />;
   if (usuario.cargo !== "GERENTE") return <Navigate to="/editais-abertos" replace />;
   return <ListaTriagem usuarioId={usuario.id} />;
 }
 
-// Agências que o pipeline sabe buscar (o servidor também aceita FINEP, CNPQ e CAPES).
-const FONTES = ["FAPESC"];
+// Agências que o pipeline sabe buscar: a lista vem do servidor (GET /pipeline/status).
+const FONTES_PADRAO = ["FAPESC"];
 
 const ABAS = {
   pendentes: "Pendentes",
@@ -52,9 +55,11 @@ function ListaTriagem({ usuarioId }) {
   const [carregando, setCarregando] = useState(true);
   const [desarquivar, setDesarquivar] = useState(null); // edital aguardando confirmação
   const [desarquivando, setDesarquivando] = useState(false);
-  const [fonte, setFonte] = useState(FONTES[0]);
-  const [buscando, setBuscando] = useState(false);
+  const [fontes, setFontes] = useState(FONTES_PADRAO);
+  const [fonte, setFonte] = useState(FONTES_PADRAO[0]);
+  const [iniciando, setIniciando] = useState(false);
   const [msgBusca, setMsgBusca] = useState("");
+  const [ultimaBusca, setUltimaBusca] = useState(null);
   const [ordemPrazo, setOrdemPrazo] = useState(null);
   const [ordemOrg, setOrdemOrg] = useState(null);
   const [erro, setErro] = useState("");
@@ -68,14 +73,38 @@ function ListaTriagem({ usuarioId }) {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
+  const carregarListas = useCallback(() => {
     const buscar = (situacao) =>
-      apiFetch(`/triagem/editais?usuario_id=${usuarioId}&situacao=${situacao}`);
-    Promise.all([buscar("pendentes"), buscar("arquivados")])
+      apiFetch(`/triagem/editais?situacao=${situacao}`);
+    return Promise.all([buscar("pendentes"), buscar("arquivados")])
       .then(([pendentes, arquivados]) => setListas({ pendentes, arquivados }))
       .catch((err) => setErro(err.message))
       .finally(() => setCarregando(false));
-  }, [usuarioId]);
+  }, []);
+
+  useEffect(() => {
+    carregarListas();
+  }, [usuarioId, carregarListas]);
+
+  // a busca roda em segundo plano: acompanha até terminar e recarrega as listas
+  const { execucao, acompanhar, executando } = useExecucaoPipeline((final) => {
+    if (final.tipo === "busca") setUltimaBusca(final);
+    setMsgBusca("");
+    carregarListas();
+  });
+
+  useEffect(() => {
+    apiFetch("/pipeline/status")
+      .then((st) => {
+        if (st.fontes?.length) {
+          setFontes(st.fontes);
+          setFonte((f) => (st.fontes.includes(f) ? f : st.fontes[0]));
+        }
+        setUltimaBusca(st.ultima_busca);
+        if (st.em_andamento) acompanhar(st.em_andamento);
+      })
+      .catch(() => {}); // sem o status, a página segue funcionando
+  }, [acompanhar]);
 
   // a busca vale para as duas abas, para os contadores refletirem o filtro
   const filtradas = useMemo(() => {
@@ -106,22 +135,23 @@ function ListaTriagem({ usuarioId }) {
     setOrdemOrg(null);
   }
 
-  // o pipeline roda em segundo plano: os editais encontrados entram nos pendentes depois
+  // o pipeline roda em segundo plano: a página acompanha e avisa quando terminar
   async function buscarNovosEditais() {
-    setBuscando(true);
+    setIniciando(true);
     setMsgBusca("");
     try {
       const res = await apiFetch(
-        `/pipeline/executar?usuario_id=${usuarioId}&fonte=${encodeURIComponent(fonte)}`,
+        `/pipeline/executar?fonte=${encodeURIComponent(fonte)}`,
         { method: "POST" }
       );
-      setMsgBusca(res.mensagem || "Busca iniciada! Recarregue em alguns minutos.");
+      acompanhar(res.execucao);
     } catch (err) {
-      setMsgBusca("Erro ao iniciar busca: " + err.message);
+      setMsgBusca(err.message);
     } finally {
-      setBuscando(false);
+      setIniciando(false);
     }
   }
+  const buscando = iniciando || executando;
 
   async function confirmarDesarquivar() {
     const edital = desarquivar;
@@ -129,7 +159,7 @@ function ListaTriagem({ usuarioId }) {
     setErro("");
     setDesarquivando(true);
     try {
-      await apiFetch(`/triagem/editais/${edital.id}/desarquivar?usuario_id=${usuarioId}`, {
+      await apiFetch(`/triagem/editais/${edital.id}/desarquivar`, {
         method: "POST",
       });
       setListas((l) => ({
@@ -163,7 +193,7 @@ function ListaTriagem({ usuarioId }) {
                 aria-label="Agência dos editais"
                 className="rounded-md border border-divisor bg-white px-3 py-2 text-sm font-semibold text-texto outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30 disabled:opacity-50"
               >
-                {FONTES.map((f) => (
+                {fontes.map((f) => (
                   <option key={f} value={f}>
                     {f}
                   </option>
@@ -187,7 +217,11 @@ function ListaTriagem({ usuarioId }) {
                 Cadastrar novo edital
               </Link>
             </div>
-            {msgBusca && <p className="max-w-xs text-right text-xs text-gray-500">{msgBusca}</p>}
+            <StatusBusca
+              execucao={executando ? execucao : null}
+              ultima={ultimaBusca}
+              erro={msgBusca}
+            />
           </div>
         </div>
         <p className="mt-2 max-w-3xl text-sm text-gray-500">
@@ -283,6 +317,9 @@ function ListaTriagem({ usuarioId }) {
                     {vencido && (
                       <Selo tom="alerta" ponto>Prazo vencido</Selo>
                     )}
+                    {e.resumo_status === "falhou" && (
+                      <Selo tom="perigo" ponto title={e.resumo_erro || undefined}>Resumo da IA falhou</Selo>
+                    )}
                   </div>
                   <h3 className="mt-1.5 text-[15px] font-semibold leading-snug text-texto line-clamp-2">
                     {e.titulo}
@@ -354,5 +391,29 @@ function ListaTriagem({ usuarioId }) {
         aoFechar={() => setDesarquivar(null)}
       />
     </div>
+  );
+}
+
+
+// Situação da busca: em andamento, resultado da última ou erro ao iniciar.
+function StatusBusca({ execucao, ultima, erro }) {
+  if (erro) {
+    return <p className={`max-w-sm rounded-md border px-3 py-2 text-xs ${classesDoTom("perigo")}`}>{erro}</p>;
+  }
+  if (execucao) {
+    const quem = execucao.iniciado_por_nome ? ` por ${execucao.iniciado_por_nome}` : "";
+    return (
+      <p role="status" className={`max-w-sm rounded-md border px-3 py-2 text-xs ${classesDoTom("marca")}`}>
+        Busca em andamento (iniciada{quem} em {horaDe(execucao.iniciado_em)}). Pode sair da página: você
+        será notificado quando terminar.
+      </p>
+    );
+  }
+  if (!ultima) return null;
+  return (
+    <p className={`max-w-sm rounded-md border px-3 py-2 text-xs ${classesDoTom(TOM_STATUS[ultima.status])}`}>
+      <span className="font-semibold">Última busca ({horaDe(ultima.concluido_em || ultima.iniciado_em)}):</span>{" "}
+      {ultima.mensagem || "sem detalhes."}
+    </p>
   );
 }

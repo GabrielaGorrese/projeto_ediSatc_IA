@@ -1,9 +1,13 @@
-# WebNIT SATC — Sistema Inteligente de Análise de Editais Públicos
+# WebNIT SATC — Gestão de editais e projetos de PD&I
 
-Projeto final da disciplina de Inteligência Artificial. Aplicação web que **coleta,
-resume e categoriza automaticamente** editais públicos de fomento usando um modelo
-generativo (Google Gemini) e os apresenta em uma interface personalizada por área
-de interesse do usuário.
+Sistema web do NIT (Núcleo de Inovação Tecnológica) da SATC para acompanhar
+editais públicos de fomento e os projetos submetidos a eles. A coleta dos editais
+é automática, e um modelo generativo (Google Gemini) resume e classifica cada um.
+Gerentes revisam os editais antes de publicá-los, e os colaboradores montam
+projetos com equipe e anexos, que passam por aprovação.
+
+O sistema nasceu como projeto final da disciplina de Inteligência Artificial e
+depois foi ampliado com triagem, projetos, notificações e dashboard.
 
 ## Integrantes
 
@@ -16,6 +20,7 @@ de interesse do usuário.
 ## Sumário
 
 - [Sobre o projeto](#sobre-o-projeto)
+- [Funcionalidades](#funcionalidades)
 - [Técnica de IA](#técnica-de-ia)
 - [Como funciona](#como-funciona)
 - [Tecnologias](#tecnologias)
@@ -25,39 +30,66 @@ de interesse do usuário.
 - [Como executar](#como-executar)
 - [Como usar](#como-usar)
 - [Triagem de editais](#triagem-de-editais)
+- [Projetos](#projetos)
 - [Endpoints da API](#endpoints-da-api)
 - [Limitações e observações](#limitações-e-observações)
 
 ## Sobre o projeto
 
 A análise manual de editais de fomento é lenta e repetitiva: é preciso abrir cada
-PDF, ler o documento inteiro e extrair as informações relevantes. Este sistema
-automatiza esse trabalho.
-
-Ele coleta os editais abertos diretamente do site da agência, lê o PDF de cada um,
-gera um **resumo estruturado por Inteligência Artificial** (objetivo, área, bolsas,
-prazos, perfis de pesquisadores e tags de área) e disponibiliza tudo em uma
-interface web. O usuário se cadastra escolhendo suas áreas de interesse e vê em
-destaque os editais relevantes para o seu perfil.
+PDF, ler o documento inteiro e extrair as informações relevantes. E, depois de
+encontrado o edital, a submissão de projetos costuma ser controlada em planilhas e
+e-mails. Este sistema reúne as duas etapas.
 
 **Persona:** equipes de pesquisa e inovação de instituições de ciência e
-tecnologia, como o Centro Tecnológico SATC, que precisam acompanhar editais sem
-ler cada documento por completo.
+tecnologia, como o Centro Tecnológico SATC, e os gerentes do NIT que coordenam as
+submissões.
+
+## Funcionalidades
+
+Há dois perfis: **colaborador** (quem se cadastra) e **gerente** (criado pelo
+script `criar_gerente`, veja [Primeiro gerente](#3-primeiro-gerente)).
+
+- **Coleta e resumo automáticos**: o pipeline busca editais abertos da FAPESC, lê o
+  PDF e gera um resumo estruturado com IA (objetivo, áreas, bolsas, prazos,
+  perfis). Retificações viram *erratas* do edital já cadastrado.
+- **Triagem** (gerentes): todo edital coletado passa por revisão antes de ficar
+  visível. O gerente corrige o texto, anexa arquivos, aceita ou descarta. Editais
+  também podem ser cadastrados à mão.
+- **Editais** (todos): lista de abertos e vencidos com filtros por prazo e
+  organização, e detalhe com resumo, arquivos e prazo de submissão.
+- **Projetos**: o colaborador submete um projeto a um edital, com coordenador,
+  equipe, valor, ODS, áreas e anexos. Gerentes aprovam ou arquivam (com motivo).
+  Cada projeto tem um histórico com comentários, respostas e anexos.
+- **Notificações**: avisos de novos editais na triagem, mudanças de status,
+  comentários, entrada na equipe e exclusões.
+- **Dashboard** (gerentes): indicadores de editais e projetos.
+- **Perfil**: foto, dados, áreas de interesse e os projetos de que a pessoa
+  participa.
 
 ## Técnica de IA
 
 A técnica principal é **Modelo Generativo via API (Google Gemini)**.
 
-O texto extraído do PDF do edital é enviado ao modelo junto com um prompt e um
-esquema de saída (JSON). O esquema obriga a IA a responder sempre na mesma
+O texto extraído do PDF do edital é enviado ao modelo (SDK `google-genai`) junto
+com um prompt e um esquema de saída (JSON). O esquema obriga a IA a responder sempre na mesma
 estrutura, o que torna o resultado confiável para ser gravado no banco e exibido
 na interface. A IA é responsável por gerar o conteúdo apresentado ao usuário
 (resumo, classificação por área e perfis sugeridos) — ou seja, ela não é
 decorativa: o resultado depende diretamente dela.
 
-Há também uma **alternativa local opcional**, usando o Ollama, implementada em
-[`backend/resumo/resumoGemini.py`](backend/resumo/resumoGemini.py)
-(`analisar_edital_pdf_ollama`).
+Detalhes em [`backend/resumo/resumoGemini.py`](backend/resumo/resumoGemini.py):
+
+- editais muito longos são cortados em `GEMINI_MAX_CARACTERES` (padrão 300.000),
+  mantendo o começo e o fim do documento, e o gerente vê um aviso;
+- PDFs **escaneados** (só imagem) são enviados inteiros ao Gemini, que lê o
+  documento (até 18 MB); o resumo vem marcado com um aviso para conferência;
+- erros temporários da API (limite de uso, indisponibilidade) são repetidos
+  automaticamente; se ainda assim o resumo falhar, o edital entra na triagem com
+  o motivo da falha (veja [Triagem de editais](#triagem-de-editais)).
+
+Há também uma **alternativa local opcional**, o Ollama (`IA_PROVEDOR=ollama`), que
+usa o mesmo prompt e o mesmo esquema de saída. Ele não lê PDFs escaneados.
 
 ## Como funciona
 
@@ -75,23 +107,33 @@ O fluxo completo (coleta → resumo → gravação) é orquestrado por
 pelo terminal ou disparado pela interface através do botão **"Buscar novos
 editais"**.
 
-> **Nota:** atualmente o pipeline coleta **somente editais da FAPESC**. Os
-> coletores de FINEP, CNPq e CAPES existem no código
-> ([`backend/scraping/scraping.py`](backend/scraping/scraping.py)), mas não são
-> usados pelo pipeline.
+> **Nota:** atualmente o pipeline coleta **somente editais da FAPESC** (a lista de
+> fontes vem de `pipeline.FONTES` e é a mesma que aparece na tela). Os coletores
+> de FINEP, CNPq e CAPES existem em
+> [`backend/scraping/scraping.py`](backend/scraping/scraping.py), mas ainda não
+> foram adaptados nem validados contra os sites atuais.
 
 Detalhe do pipeline ([`pipeline.py`](backend/pipeline.py)):
 
-1. Abre o PostgreSQL e garante que o schema (`editais`, `usuarios`) existe.
-2. Carrega os editais já salvos para **não reprocessar duplicatas**.
-3. Faz o **scraping da FAPESC** (Selenium + Chrome headless), retornando editais
-   novos e erratas.
-4. Descarta editais sem link de PDF e, se `LIMITE_EDITAIS` estiver definido,
-   limita a quantidade processada.
-5. Para cada edital: baixa o PDF, **resume com o Gemini** e **grava no banco** já
-   marcado como *em triagem* (só gerentes o veem até que seja aceito ou descartado;
-   veja [Triagem de editais](#triagem-de-editais)).
+1. Registra a execução em `pipeline_execucoes`. Isso também é a **trava**: só uma
+   execução (busca ou nova tentativa de resumo) roda por vez; uma segunda recebe
+   `409` dizendo quem iniciou a atual e quando.
+2. Faz o **scraping da FAPESC** (Selenium + Chrome headless). O coletor tem
+   seletores alternativos e devolve um relatório do que não conseguiu ler.
+3. Separa o que é novo do que já está no banco (mesmo PDF, mesma página ou mesmo
+   título). Retificações publicadas na página e PDFs novos de um edital já
+   cadastrado viram **erratas** daquele edital (tabela `edital_erratas`) e os
+   gerentes são notificados; não entram como edital duplicado.
+4. Para cada edital novo (até `LIMITE_EDITAIS`, se definido): baixa o PDF,
+   **resume com a IA** e **grava no banco** em *triagem*. Se o resumo falhar, o
+   edital entra assim mesmo, marcado com o motivo da falha.
+5. Tenta de novo os resumos que falharam em execuções anteriores (até 3 tentativas
+   por edital).
 6. Opcionalmente grava os novos no Google Sheets (se `GRAVAR_SHEETS=true`).
+7. Finaliza a execução como *concluída*, *concluída com alertas* ou *falhou* e
+   **notifica quem pediu a busca**. Pelo terminal, os gerentes só são avisados se
+   algo precisar de atenção. Se a página de chamadas não tiver editais ou nenhuma
+   página puder ser lida, o alerta diz que o layout do site pode ter mudado.
 
 ## Tecnologias
 
@@ -100,7 +142,7 @@ Detalhe do pipeline ([`pipeline.py`](backend/pipeline.py)):
 - **FastAPI** + **Uvicorn** — API REST e servidor
 - **Selenium** — coleta (web scraping) no site da agência
 - **PyPDF2** — extração do texto dos PDFs
-- **google-generativeai** — resumo e classificação via Google Gemini
+- **google-genai** — resumo e classificação via Google Gemini
 - **psycopg** — acesso ao PostgreSQL
 - **Pydantic** — validação dos dados recebidos pela API
 - **python-dotenv** — leitura das variáveis de ambiente
@@ -127,16 +169,21 @@ projeto_ediSatc_IA/
 │   ├── pipeline.py             # orquestra coleta → resumo → banco
 │   ├── scraping/scraping.py    # coletores por agência (Selenium)
 │   ├── resumo/resumoGemini.py  # resumo/classificação (Gemini e Ollama)
-│   ├── banco/                  # conexão, schema.sql e repositório (PostgreSQL)
+│   ├── banco/                  # conexão (pool), migrações versionadas e repositório (PostgreSQL)
 │   ├── auth.py                 # hash e verificação de senha
 │   ├── config.py               # leitura das variáveis de ambiente
 │   ├── planilha/               # integração opcional com Google Sheets
-│   ├── frontend/               # interface alternativa em HTML puro
+│   ├── scripts/criar_gerente.py  # cria um usuário GERENTE pelo terminal
+│   ├── api/uploads/            # arquivos enviados (criada em uso, fora do git)
 │   └── requirements.txt
 ├── src/                        # frontend React
-│   ├── api/client.js           # cliente HTTP para a API
+│   ├── api/client.js           # cliente HTTP da API (endereço, token, sessão)
+│   ├── App.jsx                 # rotas (públicas, logadas e só de gerentes) e 404
+│   ├── components/             # componentes (cards, modais, formulário de projeto...)
+│   ├── hooks/                  # hooks (busca de usuários, acompanhamento do pipeline)
+│   ├── utils/                  # datas/prazos e formatação (valores, tamanhos)
 │   ├── main.jsx                # ponto de entrada
-│   └── pages/                  # telas (login, cadastro, editais-abertos, detalhe)
+│   └── pages/                  # telas
 ├── package.json
 └── vite.config.js
 ```
@@ -160,8 +207,25 @@ Crie o banco com o mesmo nome usado no `DATABASE_URL` (no exemplo abaixo,
 CREATE DATABASE projeto_ia;
 ```
 
-As tabelas (`editais` e `usuarios`) são criadas automaticamente na primeira
-execução do pipeline.
+As tabelas são criadas automaticamente pelas migrações quando a API sobe (ou
+quando o pipeline roda). Ver [Migrações do banco](#migrações-do-banco).
+
+### Migrações do banco
+
+A estrutura do banco fica em arquivos SQL numerados em
+[`backend/banco/migracoes/`](backend/banco/migracoes/) (`0001_base.sql`,
+`0002_...`). Cada um é aplicado **uma única vez**, em ordem e dentro de uma
+transação, e fica registrado na tabela `schema_migracoes`. A API aplica as
+pendentes ao subir; para aplicar à mão:
+
+```bash
+cd backend
+python -m banco.migrar
+```
+
+Para mudar o banco, crie um arquivo novo com o próximo número (ex.:
+`0005_minha_mudanca.sql`). **Nunca edite uma migração que já foi aplicada** em
+algum ambiente: crie outra que faça o ajuste.
 
 ### 2. Variáveis de ambiente
 
@@ -174,23 +238,59 @@ DATABASE_URL=postgresql://usuario:senha@localhost:5432/projeto_ia
 GEMINI_API_KEY=sua_chave_do_gemini_aqui
 GEMINI_MODELO=gemini-2.5-flash
 
-# Opcional: limita quantos editais o pipeline processa (0 = sem limite)
-LIMITE_EDITAIS=1
+# Opcional: limita quantos editais a IA resume por execução (0 = sem limite).
+# Os que sobrarem entram na próxima busca.
+LIMITE_EDITAIS=0
 
-# Opcional: gravação em Google Sheets (requer credenciais/minha-conta-sheets.json)
+# Opcional: qual IA resume os editais (gemini ou ollama) e o tamanho máximo
+# do texto enviado ao Gemini, em caracteres
+IA_PROVEDOR=gemini
+GEMINI_MAX_CARACTERES=300000
+
+# Opcional: gravação em Google Sheets (requer credenciais/minha-conta-sheets.json).
+# Só grava com true/1/sim.
 GRAVAR_SHEETS=false
 PLANILHA_ID=
 
-# Opcional: alternativa local ao Gemini via Ollama
+# Opcional: alternativa local ao Gemini via Ollama (só o endereço do servidor)
+OLLAMA_URL=http://localhost:11434
 OLLAMA_MODELO=qwen2.5:7b
 OLLAMA_NUM_CTX=8192
+
+# Opcional: endereços do frontend aceitos pela API (CORS), separados por vírgula.
+# Sem isso: localhost:5173 e, num Codespace, a porta 5173 do próprio Codespace.
+CORS_ORIGINS=
+# Opcional: duração do login, em horas
+SESSAO_HORAS=12
+# Opcional: tamanho do pool de conexões da API
+DB_POOL_MIN=1
+DB_POOL_MAX=10
+```
+
+### 3. Primeiro gerente
+
+O cadastro pela tela cria colaboradores. Para criar um gerente (necessário para
+triagem, dashboard e aprovação de projetos), com o banco configurado:
+
+```bash
+cd backend
+python -m scripts.criar_gerente
 ```
 
 ## Como executar
 
-O backend e o frontend rodam em paralelo, em terminais separados. A API precisa
-ficar na **porta 8000**, pois o frontend aponta para `http://localhost:8000`
-([`src/api/client.js`](src/api/client.js)).
+O backend e o frontend rodam em paralelo, em terminais separados.
+
+**Endereço da API no frontend:** defina `VITE_API_URL` num arquivo `.env` na raiz
+(veja [`.env.example`](.env.example)). Sem ela, o frontend usa o endereço em que
+está aberto, trocando a porta por **8000**: `http://localhost:5173` chama
+`http://localhost:8000` e, num GitHub Codespace, `https://<codespace>-5173.app.github.dev`
+chama `https://<codespace>-8000.app.github.dev`. Assim funciona em qualquer máquina
+ou Codespace sem editar código.
+
+**CORS no backend:** por padrão a API aceita o front em `localhost:5173` e, dentro
+de um Codespace, o endereço público da porta 5173 desse Codespace. Para outros
+endereços, defina `CORS_ORIGINS` no `backend/.env` (separados por vírgula).
 
 ### Backend (primeira vez)
 
@@ -212,17 +312,16 @@ source venv/bin/activate
 # 4. Instale as dependências
 pip install -r requirements.txt
 
-# 5. Crie as tabelas e popule o banco pela primeira vez
+# 5. Inicie o servidor (cria/atualiza as tabelas ao subir)
+uvicorn api.servidor:app --reload --port 8000
+
+# 6. (Opcional) Traga os primeiros editais
 #    (requer Google Chrome instalado e GEMINI_API_KEY válida)
 python pipeline.py
-
-# 6. Inicie o servidor
-uvicorn api.servidor:app --reload --port 8000
 ```
 
-O passo 5 é necessário ao menos uma vez: ele cria as tabelas e traz os primeiros
-editais. Sem ele, o login e o cadastro não funcionam, pois a tabela `usuarios`
-ainda não existirá. A API ficará disponível em `http://localhost:8000` e a
+As tabelas são criadas pelas migrações quando a API sobe, então o login e o
+cadastro já funcionam num banco vazio. A API ficará disponível em `http://localhost:8000` e a
 documentação interativa em `http://localhost:8000/docs`.
 
 > Se o atalho `uvicorn` não for reconhecido, ative o venv antes ou use o Python do
@@ -252,15 +351,25 @@ npm run dev
 
 O frontend ficará disponível em `http://localhost:5173`.
 
+As páginas internas exigem login (quem não está logado vai para o login e, depois
+de entrar, volta para a página que tentou abrir). Dashboard e triagem são só para
+gerentes, e endereços inexistentes mostram uma página 404. Essas proteções são de
+navegação; quem garante o acesso aos dados é a API, que confere o token e o cargo
+em cada requisição.
+
 ## Como usar
 
-1. Acesse `http://localhost:5173` e faça o cadastro, escolhendo suas áreas de
-   interesse.
-2. Faça login. O painel mostra os editais já existentes e uma seção de
-   recomendados com base no seu perfil.
-3. Para coletar novos editais, clique em **"Buscar novos editais"**. A coleta
-   (FAPESC) roda em segundo plano; aguarde alguns minutos e atualize a lista.
-4. Clique em um edital para ver o detalhamento completo gerado pela IA.
+1. Crie um gerente pelo script (veja [Primeiro gerente](#3-primeiro-gerente)) e
+   acesse `http://localhost:5173`. Colaboradores se cadastram pela tela,
+   escolhendo suas áreas de interesse.
+2. Como gerente, abra **Triagem de editais** e clique em **"Buscar novos
+   editais"**. A coleta roda em segundo plano e a tela mostra o andamento; ao
+   terminar, você é notificado.
+3. Revise os editais coletados e **aceite** os que devem ficar visíveis.
+4. Em **Editais**, qualquer usuário abre o detalhe e clica em **"Submeter
+   projeto"** para cadastrar um projeto com equipe e anexos.
+5. Em **Projetos**, gerentes aprovam ou arquivam; todos acompanham pelo histórico
+   e pelas notificações.
 
 ## Triagem de editais
 
@@ -274,31 +383,76 @@ editais** (menu lateral, com contador de pendentes). Ali o gerente pode:
   gerentes (com os arquivos anexados);
 - **descartar**: o edital vai para a aba **Arquivados** da triagem (e pode ser desarquivado, voltando para **Pendentes**).
 
+Se a IA não conseguir resumir um edital (PDF fora do ar, erro da API, documento
+ilegível), ele aparece com o selo **"Resumo da IA falhou"** e o motivo. O gerente
+pode preencher os campos à mão ou clicar em **"Tentar resumir de novo"**; a nova
+tentativa só preenche campos vazios. O mesmo vale para um edital já aceito. As
+**retificações** detectadas aparecem no topo da revisão e na página do edital.
+
 Editais que já existiam antes desse recurso continuam visíveis normalmente. A coluna
-`editais.em_triagem` e a tabela `edital_arquivos` são criadas automaticamente quando
-a API sobe (e quando o pipeline roda). A migração está em
-[`backend/banco/triagem.sql`](backend/banco/triagem.sql) e pode ser repetida sem problemas.
+`editais.em_triagem` e a tabela `edital_arquivos` fazem parte das migrações em
+[`backend/banco/migracoes/`](backend/banco/migracoes/).
+
+## Projetos
+
+Quem cadastra o projeto é o **solicitante** e entra automaticamente na equipe;
+ele não pode ser removido dela. Só o solicitante e os gerentes
+editam o projeto e a equipe. Os anexos só podem ser baixados pela equipe e pelos gerentes.
+Projeto, equipe e arquivos são criados numa transação só: se algo falha, nada
+fica gravado pela metade.
+
+Excluir um edital exclui os projetos vinculados. Por isso a tela mostra quais
+projetos serão afetados e pede confirmação, e as equipes são avisadas.
 
 ## Endpoints da API
 
+A documentação completa e interativa fica em `http://localhost:8000/docs`.
+Exceto `/registrar` e `/login`, todas as rotas exigem o cabeçalho
+`Authorization: Bearer <token>` devolvido pelo login. As marcadas com **G** são
+só para gerentes (`403` para os demais).
+
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| `GET`  | `/editais` | Lista os editais (aceita `?tag=` para filtrar por área) |
-| `GET`  | `/editais/{id}` | Detalhes de um edital |
-| `POST` | `/pipeline/executar` | Dispara coleta → resumo → gravação em segundo plano (sempre FAPESC) |
-| `POST` | `/registrar` | Cadastro de usuário |
-| `POST` | `/login` | Autenticação |
-| `GET`  | `/editais/{id}/arquivos` | Arquivos complementares de um edital aceito |
-| `GET`  | `/triagem/editais?usuario_id=&situacao=pendentes\|arquivados` | Editais pendentes (padrão) ou descartados (só gerentes) |
-| `GET`  | `/triagem/editais/contagem?usuario_id=` | Quantidade de pendentes e arquivados |
-| `GET` / `PATCH` | `/triagem/editais/{id}?usuario_id=` | Detalhe / edição dos textos de um edital em triagem |
-| `POST` | `/triagem/editais/{id}/aceitar?usuario_id=` | Aceita o edital (aparece para todos) |
-| `POST` | `/triagem/editais/{id}/descartar?usuario_id=` | Descarta o edital (vai para arquivados) |
-| `POST` | `/triagem/editais/{id}/desarquivar?usuario_id=` | Devolve um edital descartado para os pendentes |
-| `POST` / `DELETE` | `/triagem/editais/{id}/arquivos[/{arquivo_id}]?usuario_id=` | Anexa / remove arquivos |
+| `POST` | `/registrar`, `/login`, `/logout` | Cadastro, login (devolve o token) e saída |
+| `GET`  | `/sessao` | Usuário do token atual |
+| `GET`  | `/editais?tag=` | Editais aceitos (filtro opcional por área) |
+| `GET`  | `/editais/{id}` | Detalhe de um edital |
+| `GET`  | `/editais/{id}/arquivos[/{arquivo_id}/download]` | Arquivos complementares |
+| `GET` / `PATCH` | `/editais/{id}/edicao`, `/editais/{id}` | **G** Edição de um edital aceito |
+| `POST` / `DELETE` | `/editais/{id}/arquivos[/{arquivo_id}]` | **G** Anexa / remove arquivos |
+| `GET`  | `/editais/{id}/impacto-exclusao` | **G** Projetos que seriam excluídos junto |
+| `DELETE` | `/editais/{id}?confirmar_projetos=N` | **G** Exclui o edital; com projetos, exige confirmar a quantidade atual (`409` caso contrário) |
+| `GET`  | `/triagem/editais?situacao=pendentes\|arquivados` | **G** Editais em triagem |
+| `GET`  | `/triagem/editais/contagem` | **G** Quantidade de pendentes e arquivados |
+| `POST` | `/triagem/editais` | **G** Cadastra um edital à mão |
+| `GET` / `PATCH` | `/triagem/editais/{id}` | **G** Detalhe / edição de um edital em triagem |
+| `POST` | `/triagem/editais/{id}/aceitar`, `/descartar`, `/desarquivar` | **G** Decisão da triagem |
+| `POST` / `DELETE` | `/triagem/editais/{id}/arquivos[/{arquivo_id}]` | **G** Anexa / remove arquivos |
+| `GET`  | `/pipeline/status` | **G** Fontes, execução em andamento e última busca |
+| `POST` | `/pipeline/executar?fonte=FAPESC` | **G** Dispara a coleta em segundo plano (`409` se já houver uma) |
+| `GET`  | `/pipeline/execucoes/{id}` | **G** Situação de uma execução |
+| `POST` | `/editais/{id}/resumo/reprocessar` | **G** Nova tentativa de resumo |
+| `POST` | `/projetos` | Cria o projeto com equipe e arquivos numa transação (`multipart/form-data`: `dados` = JSON com `membros`, e `arquivos`) |
+| `GET`  | `/projetos?usuario_id=&edital_id=` | Lista projetos |
+| `GET` / `PUT` / `DELETE` | `/projetos/{id}` | Detalhe / edição (aprovar e arquivar são **G**) / exclusão |
+| `GET` / `POST` / `DELETE` | `/projetos/{id}/membros[/{membro_id}]` | Equipe |
+| `GET` / `POST` / `DELETE` | `/projetos/{id}/arquivos[/upload\|/{arquivo_id}]` | Anexos (download só para equipe e gerentes) |
+| `GET`  | `/projetos/{id}/historico` | Linha do tempo: status, comentários e respostas |
+| `POST` | `/projetos/{id}/comentarios[/{comentario_id}/resposta]` | Comenta / responde (com anexo opcional) |
+| `GET`  | `/usuarios/buscar?q=` | Busca usuários por nome (equipe e coordenador) |
+| `GET` / `PUT` | `/usuarios/{id}`, `/usuarios/{id}/areas`, `/usuarios/{id}/foto` | Perfil |
+| `GET`  | `/usuarios/{id}/projetos/meus` | Projetos de que o usuário participa |
+| `GET`  | `/usuarios/{id}/notificacoes` | Notificações do usuário |
+| `PATCH` | `/notificacoes/{id}/lida` | Marca como lida |
+| `GET`  | `/dashboard` | **G** Indicadores |
 
-> O endpoint `/pipeline/executar` ainda aceita o parâmetro `?fonte=`, mas ele é
-> **ignorado**: o pipeline está fixado na FAPESC.
+### Notificações de projeto
+
+A equipe do projeto (solicitante e membros) é avisada quando o projeto é aprovado,
+arquivado (com o motivo) ou volta para avaliação, sempre com o nome de quem fez a
+ação. Comentários avisam a equipe e os gerentes que já atuaram no projeto (se
+nenhum atuou ainda, todos os gerentes); respostas avisam quem fez o comentário e
+a equipe. Quem entra numa equipe também é avisado.
 
 ## Limitações e observações
 
@@ -306,10 +460,15 @@ a API sobe (e quando o pipeline roda). A migração está em
   CAPES estão implementados, mas dependem do HTML atual desses sites e não são
   usados no fluxo atual.
 - A coleta depende de **Selenium (Google Chrome)** e de uma **chave válida do
-  Gemini**. PDFs escaneados (apenas imagem, sem texto) não são processados.
+  Gemini**. PDFs escaneados são lidos pelo Gemini (até 18 MB); com o Ollama, eles
+  ficam com o resumo em falha para preenchimento manual.
+- O coletor da FAPESC depende da estrutura do site. Quando ela muda, a execução
+  termina com alerta e os gerentes são notificados, mas o código precisa de ajuste.
 - Não versione `backend/.env` nem `backend/credenciais/minha-conta-sheets.json`:
   contêm segredos e já estão no `.gitignore`.
-- A pasta `backend/frontend` contém uma interface alternativa em HTML puro,
-  servida pela própria API em `http://localhost:8000`. A interface principal é a
-  aplicação React em `src/`.
+- Os arquivos enviados (fotos de perfil e anexos) ficam em `backend/api/uploads/`,
+  **fora do git**. Em produção, inclua essa pasta no backup junto com o banco: o
+  banco guarda só o caminho dos arquivos.
+- A API não serve o frontend. Em produção, gere o build com `npm run build` e
+  publique a pasta `dist/` num servidor web, com `VITE_API_URL` apontando para a API.
 ```

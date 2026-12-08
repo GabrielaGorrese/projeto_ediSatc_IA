@@ -1,6 +1,6 @@
 import { EsqueletoPagina } from "../components/Esqueleto.jsx";
 import useTitulo from "../hooks/useTitulo.js";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowTopRightOnSquareIcon,
@@ -9,15 +9,18 @@ import {
   PaperClipIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
-import { apiFetch, API_URL } from "../api/client.js";
+import { apiFetch, baixarArquivo, usuarioAtual } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import PerguntaModal from "../components/PerguntaModal.jsx";
 import MotivoModal from "../components/MotivoModal.jsx";
 import { MOTIVOS_DESCARTE_EDITAL } from "../constants/motivos.js";
 import Obrigatorio from "../components/Obrigatorio.jsx";
-import { statusEdital } from "../components/EditalCard.jsx";
+import { statusEdital } from "../utils/datas.js";
 import { avisar } from "../components/Avisos.jsx";
+import { classesDoTom } from "../components/Selo.jsx";
+import useExecucaoPipeline, { horaDe } from "../hooks/useExecucaoPipeline.js";
+import { formatarTamanho } from "../utils/formato.js";
 
 const TAMANHO_MAXIMO_ARQUIVO = 25 * 1024 * 1024; // mesmo limite do servidor
 
@@ -174,12 +177,6 @@ function validar(form, base) {
   return "";
 }
 
-function formatarTamanho(bytes) {
-  if (bytes == null) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 // ---------------------------------------------------------------------------
 
@@ -189,7 +186,7 @@ function formatarTamanho(bytes) {
 // `novo`: cadastro manual na triagem. `publicado`: edição de um edital já aceito
 // (mesmo formulário, sem aceitar/descartar; as mudanças valem na hora para todos).
 export default function EditalTriagemDetalhe({ novo = false, publicado = false }) {
-  const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+  const usuario = usuarioAtual();
   if (!usuario.id) return <Navigate to="/" replace />;
   if (usuario.cargo !== "GERENTE") return <Navigate to="/editais-abertos" replace />;
   return <Revisao usuarioId={usuario.id} novo={novo} publicado={publicado} />;
@@ -255,7 +252,8 @@ function Revisao({ usuarioId, novo, publicado }) {
   const [modal, setModal] = useState(null); // "aceitar" | "descartar" | "cadastrar" | { arquivo }
   const inputArquivoRef = useRef(null);
 
-  const query = `usuario_id=${usuarioId}`;
+  // o usuário é identificado pelo token da sessão (ver api/client.js)
+  const query = "";
 
   // o erro vindo do cadastro só aparece uma vez
   useEffect(() => {
@@ -264,9 +262,9 @@ function Revisao({ usuarioId, novo, publicado }) {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
+  const carregar = useCallback(() => {
     setCarregando(true);
-    apiFetch(novo ? `/triagem/editais/novo?${query}` : `${urlCarga}?${query}`)
+    return apiFetch(novo ? `/triagem/editais/novo?${query}` : `${urlCarga}?${query}`)
       .then((e) => {
         const f = formularioDe(e);
         setEdital(e);
@@ -276,7 +274,11 @@ function Revisao({ usuarioId, novo, publicado }) {
       })
       .catch((err) => setErroCarga(err.message))
       .finally(() => setCarregando(false));
-  }, [id, novo, query, urlCarga]);
+  }, [novo, query, urlCarga]);
+
+  useEffect(() => {
+    carregar();
+  }, [id, carregar]);
 
   const mudancas = useMemo(
     () => (form && baseline ? diferencas(form, baseline) : {}),
@@ -541,6 +543,11 @@ function Revisao({ usuarioId, novo, publicado }) {
               </div>
             </header>
 
+            {!novo && (
+              <SituacaoResumo edital={edital} temAlteracoes={alterado} onResumoGerado={carregar} />
+            )}
+            {!novo && edital.erratas?.length > 0 && <ListaErratas erratas={edital.erratas} />}
+
             {SECOES_FORM.map((secao) => {
               const campos = secao.campos.filter((c) => (c.origem || c.nome) in edital);
               if (campos.length === 0) return null;
@@ -676,14 +683,17 @@ function Revisao({ usuarioId, novo, publicado }) {
                       className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2"
                     >
                       <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
-                      <a
-                        href={`${API_URL}/editais/${id}/arquivos/${a.id}/download?${query}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-w-0 flex-1 truncate text-sm font-semibold text-texto hover:text-primaria"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          baixarArquivo(`/editais/${id}/arquivos/${a.id}/download`, a.nome_arquivo).catch((err) =>
+                            avisar(err.message || "Não foi possível baixar o arquivo.", "erro")
+                          )
+                        }
+                        className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-texto hover:text-primaria"
                       >
                         {a.nome_arquivo}
-                      </a>
+                      </button>
                       <span className="shrink-0 text-xs text-gray-500">
                         {formatarTamanho(a.tamanho_bytes)}
                       </span>
@@ -858,5 +868,102 @@ function Revisao({ usuarioId, novo, publicado }) {
         aoFechar={() => setModal(null)}
       />
     </div>
+  );
+}
+
+
+// Resumo da IA que falhou (com o motivo e uma nova tentativa) ou avisos do resumo.
+function SituacaoResumo({ edital, temAlteracoes, onResumoGerado }) {
+  const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const { execucao, acompanhar, executando } = useExecucaoPipeline((final) => {
+    if (final.status === "concluido") {
+      avisar("Resumo gerado pela IA. Os campos vazios foram preenchidos.");
+      onResumoGerado();
+    } else {
+      setErro(final.mensagem || "A nova tentativa não deu certo.");
+    }
+  });
+
+  // retoma o acompanhamento se a página abriu com uma tentativa em andamento
+  useEffect(() => {
+    if (edital.reprocessamento?.status === "executando") acompanhar(edital.reprocessamento);
+  }, [edital.reprocessamento, acompanhar]);
+
+  async function tentarDeNovo() {
+    setErro("");
+    setEnviando(true);
+    try {
+      const res = await apiFetch(`/editais/${edital.id}/resumo/reprocessar`, { method: "POST" });
+      acompanhar(res.execucao);
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  const avisos = Array.isArray(edital.resumo_avisos) ? edital.resumo_avisos : [];
+  if (edital.resumo_status !== "falhou") {
+    if (avisos.length === 0) return null;
+    return (
+      <div className={`mt-6 rounded-xl border px-5 py-4 text-sm ${classesDoTom("alerta")}`}>
+        <p className="font-semibold">Confira o resumo com atenção</p>
+        <ul className="mt-1 list-disc pl-5">
+          {avisos.map((a) => <li key={a}>{a}</li>)}
+        </ul>
+      </div>
+    );
+  }
+
+  const rodando = enviando || executando;
+  return (
+    <div role="alert" className={`mt-6 rounded-xl border px-5 py-4 text-sm ${classesDoTom("perigo")}`}>
+      <p className="font-semibold">A IA não conseguiu resumir este edital</p>
+      <p className="mt-1">
+        Motivo: {edital.resumo_erro || "não informado"}
+        {edital.resumo_tentativas > 0 && ` (${edital.resumo_tentativas} ${edital.resumo_tentativas === 1 ? "tentativa" : "tentativas"})`}
+      </p>
+      <p className="mt-1">
+        Os campos abaixo podem ser preenchidos à mão. A busca automática tenta de novo até 3 vezes; uma
+        nova tentativa agora só preenche os campos que estiverem vazios.
+      </p>
+      {erro && <p className="mt-2 font-semibold">{erro}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={tentarDeNovo}
+          disabled={rodando || temAlteracoes}
+          title={temAlteracoes ? "Salve ou descarte suas alterações antes" : undefined}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-800 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {rodando ? "Resumindo com a IA..." : "Tentar resumir de novo"}
+        </button>
+        {executando && execucao && (
+          <span className="text-xs">Iniciada em {horaDe(execucao.iniciado_em)}. Pode levar alguns minutos.</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ListaErratas({ erratas }) {
+  return (
+    <section className={`mt-6 rounded-xl border px-5 py-4 text-sm ${classesDoTom("alerta")}`}>
+      <p className="font-semibold">
+        {erratas.length === 1 ? "Retificação publicada" : `${erratas.length} retificações publicadas`}: confira se
+        algo no resumo mudou.
+      </p>
+      <ul className="mt-2 space-y-1">
+        {erratas.map((e) => (
+          <li key={e.id}>
+            <a href={e.link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+              {e.titulo}
+            </a>{" "}
+            <span className="text-xs opacity-75">(detectada em {horaDe(e.detectada_em)})</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

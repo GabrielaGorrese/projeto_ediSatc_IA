@@ -34,3 +34,7 @@ venv/
 
 # Notebooks de experimento (podem conter chaves/saídas) — NÃO versionar
 *.ipynb
+
+# Arquivos enviados pelos usuários (fotos de perfil, anexos de projetos e editais).
+# São dados de cada instalação, não código: ficam só no disco do servidor.
+backend/api/uploads/

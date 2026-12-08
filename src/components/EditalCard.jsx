@@ -1,146 +1,24 @@
-import { avisar } from "./Avisos.jsx";
-import { apiFetch } from "../api/client.js";
+import { usuarioAtual } from "../api/client.js";
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, TrashIcon, CalendarIcon, ClockIcon, PencilSquareIcon } from "@heroicons/react/24/solid";
-import PerguntaModal from "./PerguntaModal";
+import { FolderPlusIcon, EllipsisVerticalIcon, EyeIcon, TrashIcon, CalendarIcon, PencilSquareIcon } from "@heroicons/react/24/solid";
 import IdentificacaoEdital from "./IdentificacaoEdital.jsx";
-import Selo, { tomDoPrazo, classesDoTom } from "./Selo.jsx";
-
-function parseData(valor) {
-  if (!valor || valor === "--") return null;
-  const m = String(valor).match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  const d = new Date(valor);
-  return isNaN(d) ? null : d;
-}
-
-function formatarData(valor) {
-  const d = parseData(valor);
-  return d ? d.toLocaleDateString("pt-BR") : "—";
-}
-
-function statusEdital(prazoFinal) {
-  const d = parseData(prazoFinal);
-  if (!d) return "Sem prazo";
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  return d >= hoje ? "A vencer" : "Vencido";
-}
-
-function diasRestantes(prazoFinal) {
-  const d = parseData(prazoFinal);
-  if (!d) return null;
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  const diff = Math.ceil((d - hoje) / (1000 * 60 * 60 * 24));
-  return diff;
-}
-
-function textoUrgencia(dias, status) {
-  if (status === "Sem prazo") return "Sem prazo";
-  if (dias === null) return status;
-  if (dias < 0) return "Vencido";
-  if (dias === 0) return "Vence hoje";
-  if (dias === 1) return "Vence amanhã";
-  if (dias <= 15) return `Vence em ${dias} dias`;
-  return "A vencer";
-}
-
-// Prazo para submeter projetos: o que vencer primeiro entre o prazo interno
-// (15 dias após o edital ser aceito) e o prazo oficial. Calculado pela API;
-// editais sem ele (ex.: em triagem) usam o prazo oficial.
-function prazoSubmissao(edital) {
-  return edital?.prazo_submissao || edital?.prazo_final;
-}
-
-function textoDiasRestantes(dias) {
-  if (dias === 0) return "hoje";
-  if (dias === 1) return "amanhã";
-  return `faltam ${dias} dias`;
-}
-
-// Destaque do prazo de submissão de projetos: versão `compacto` no topo do card;
-// a completa na página do edital e no cadastro de projeto.
-function AvisoPrazoSubmissao({ edital, detalhado = false, compacto = false, className = "" }) {
-  if (!edital?.prazo_submissao) return null;
-  const dias = diasRestantes(edital.prazo_submissao);
-  const encerrado = edital.submissoes_abertas === false || dias < 0;
-  const tom = encerrado ? "neutro" : tomDoPrazo(dias);
-  const prazoInternoVale = edital.prazo_interno === edital.prazo_submissao;
-
-  if (compacto) {
-    // só a data (dd/mm) e os dias que faltam; a explicação completa fica no title
-    const dataCurta = edital.prazo_submissao.slice(0, 5);
-    const falta = dias === 0 ? "hoje" : dias === 1 ? "amanhã" : `${dias} dias`;
-    const origem = prazoInternoVale ? "prazo interno de 15 dias após a aprovação" : "prazo oficial do edital";
-    return (
-      <Selo
-        tom={tom}
-        tamanho="md"
-        Icone={ClockIcon}
-        title={
-          encerrado
-            ? `Submissões encerradas em ${edital.prazo_submissao}`
-            : `Submeta projetos até ${edital.prazo_submissao} (${origem})`
-        }
-        className={className}
-      >
-        {encerrado ? (
-          <span>Encerrado · <strong>{dataCurta}</strong></span>
-        ) : (
-          <span>
-            <strong>{dataCurta}</strong> · {falta}
-          </span>
-        )}
-      </Selo>
-    );
-  }
-
-  return (
-    <div className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${classesDoTom(tom)} ${className}`}>
-      <ClockIcon className="mt-px h-4 w-4 shrink-0" />
-      <div>
-        {encerrado ? (
-          <p>
-            Submissões de projetos encerradas em <strong>{edital.prazo_submissao}</strong>.
-          </p>
-        ) : (
-          <p>
-            Submeta seu projeto até <strong>{edital.prazo_submissao}</strong> ({textoDiasRestantes(dias)}).
-          </p>
-        )}
-        {detalhado && (
-          <p className="mt-0.5 opacity-80">
-            {prazoInternoVale
-              ? "Prazo interno: 15 dias após a aprovação do edital."
-              : "Prazo oficial do edital, anterior ao prazo interno de 15 dias após a aprovação."}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function CategoriaTag({ children }) {
-  return (
-    <span className="inline-block rounded border border-primaria-clara bg-primaria-suave/25 px-3 py-1 text-xs font-bold tracking-wide text-primaria">
-      {children}
-    </span>
-  );
-}
+import ExcluirEditalModal from "./ExcluirEditalModal.jsx";
+import Selo, { tomDoPrazo } from "./Selo.jsx";
+import CategoriaTag from "./CategoriaTag.jsx";
+import AvisoPrazoSubmissao from "./AvisoPrazoSubmissao.jsx";
+import { parseData, formatarData, statusEdital, diasRestantes, textoUrgencia, prazoSubmissao } from "../utils/datas.js";
 
 export default function EditalCard({ edital, novo = false, modo = "completo", onRemovido }) {
   const navigate = useNavigate();
   const status = statusEdital(prazoSubmissao(edital));
   const encerrado = modo === "vencido" || status === "Vencido";
   const dias = diasRestantes(prazoSubmissao(edital));
-  const [deletando, setDeletando] = useState(false);
   const [modalDeletarAberto, setModalDeletarAberto] = useState(false);
 
   const usuario = useMemo(
-    () => JSON.parse(localStorage.getItem("usuario") || "{}"),
+    () => usuarioAtual(),
     []
   );
   const isGerente = usuario?.cargo === "GERENTE";
@@ -167,26 +45,10 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
     event.stopPropagation();
     setMenuAberto(false);
 
-    if (deletando) return;
     setModalDeletarAberto(true);
   }
 
-  async function confirmarDelecao() {
-    setModalDeletarAberto(false);
-    setDeletando(true);
 
-    try {
-      await apiFetch(`/editais/${edital.id}`, {
-        method: "DELETE",
-      });
-      onRemovido?.(edital.id);
-    } catch (err) {
-      console.error("Erro ao deletar edital:", err);
-      avisar("Não foi possível deletar o edital. Tente novamente.", "erro");
-    } finally {
-      setDeletando(false);
-    }
-  }
 
   // =======================================
   //                OUTROS
@@ -244,7 +106,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
           </Selo>
         )}
 
-        <div className="relative z-10 flex items-center gap-1">
+        <div className="relative z-20 flex items-center gap-1">
           {novo && (
             <Selo tom="marca">Novo</Selo>
           )}
@@ -300,7 +162,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
                     className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-perigo hover:bg-perigo/10"
                   >
                     <TrashIcon className="text-perigo mr-2 inline size-4" />
-                    {deletando ? "Deletando..." : "Deletar"}
+                    Deletar
                   </button>
                 )}
               </div>
@@ -339,19 +201,17 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
       </div>
     </div>
 
-    <PerguntaModal
-      aberto={modalDeletarAberto}
-      tipo="confirmacao"
-      titulo="Deletar edital?"
-      mensagem="Tem certeza que deseja deletar este edital? Todos os projetos associados serão perdidos."
-      textoConfirmar="Deletar"
-      textoCancelar="Não deletar"
-      aoConfirmar={confirmarDelecao}
-      aoFechar={() => setModalDeletarAberto(false)}
-    />
+    <ExcluirEditalModal
+        edital={edital}
+        aberto={modalDeletarAberto}
+        aoFechar={() => setModalDeletarAberto(false)}
+        aoExcluir={(id) => {
+          setModalDeletarAberto(false);
+          onRemovido?.(id);
+        }}
+      />
 
     </>
   );
 }
 
-export { parseData, formatarData, statusEdital, diasRestantes, prazoSubmissao, AvisoPrazoSubmissao, CategoriaTag };

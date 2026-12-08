@@ -2,12 +2,14 @@ import { useState, useRef } from "react";
 import Selo from "./Selo.jsx";
 import { EsqueletoLista } from "./Esqueleto.jsx";
 import { Link } from "react-router-dom";
-import { API_URL } from "../api/client.js";
+import { API_URL, baixarArquivo } from "../api/client.js";
+import { avisar } from "./Avisos.jsx";
 import {
   UserIcon, ShieldCheckIcon, ChatBubbleLeftRightIcon, ArrowUturnLeftIcon,
   TrashIcon, PaperAirplaneIcon, PaperClipIcon, XMarkIcon, StarIcon,
 } from "@heroicons/react/24/solid";
 import AvisoVazio from "./AvisoVazio.jsx";
+import { formatarTamanho } from "../utils/formato.js";
 
 const ICONE_CARGO = {
   GERENTE: ShieldCheckIcon,
@@ -20,12 +22,6 @@ function formatarDataHora(dataISO) {
   });
 }
 
-function formatarTamanho(bytes) {
-  if (!bytes) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function AvatarUsuario({ usuarioId, nome, tamanho = "h-7 w-7" }) {
   const [erro, setErro] = useState(false);
@@ -72,21 +68,40 @@ function CabecalhoAutor({ usuarioId, nome, cargo, usuarioLogadoId, autorProjetoI
   );
 }
 
-function AnexoChip({ item, projetoId }) {
+// Só a equipe do projeto e os gerentes baixam anexos; os demais veem apenas o nome.
+function AnexoChip({ item, projetoId, podeBaixar }) {
   if (!item.anexo_nome) return null;
-  return (
-    <a
-      href={`${API_URL}/projetos/${projetoId}/historico/${item.id}/anexo`}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-borda bg-cinza px-2 py-1 text-xs text-texto hover:border-primaria"
-    >
+  const conteudo = (
+    <>
       <PaperClipIcon className="h-3.5 w-3.5 text-gray-500" />
       <span className="truncate">{item.anexo_nome}</span>
       {item.anexo_tamanho != null && (
         <span className="text-gray-500">({formatarTamanho(item.anexo_tamanho)})</span>
       )}
-    </a>
+    </>
+  );
+  if (!podeBaixar) {
+    return (
+      <span
+        title="Só a equipe do projeto e os gerentes podem baixar os anexos."
+        className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-borda bg-cinza px-2 py-1 text-xs text-gray-500"
+      >
+        {conteudo}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        baixarArquivo(`/projetos/${projetoId}/historico/${item.id}/anexo`, item.anexo_nome).catch((err) =>
+          avisar(err.message || "Não foi possível baixar o anexo.", "erro")
+        )
+      }
+      className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-borda bg-cinza px-2 py-1 text-xs text-texto hover:border-primaria"
+    >
+      {conteudo}
+    </button>
   );
 }
 
@@ -183,7 +198,7 @@ function ItemEvento({ item }) {
   );
 }
 
-function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId, projetoId, autorProjetoId, onResponder, onExcluir, enviandoResposta }) {
+function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId, projetoId, podeBaixarAnexos, autorProjetoId, onResponder, onExcluir, enviandoResposta }) {
   const [respondendo, setRespondendo] = useState(false);
   const [excluindoId, setExcluindoId] = useState(null);
 
@@ -237,7 +252,7 @@ function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId,
       </div>
 
       <p className="mt-3 text-sm text-gray-700">{item.mensagem}</p>
-      <AnexoChip item={item} projetoId={projetoId} />
+      <AnexoChip item={item} projetoId={projetoId} podeBaixar={podeBaixarAnexos} />
 
       {respondendo && (
         <div className="mt-3">
@@ -283,7 +298,7 @@ function ItemComentario({ item, resposta, ehCriador, isGerente, usuarioLogadoId,
             </div>
           </div>
           <p className="mt-2 text-sm text-gray-700">{resposta.mensagem}</p>
-          <AnexoChip item={resposta} projetoId={projetoId} />
+          <AnexoChip item={resposta} projetoId={projetoId} podeBaixar={podeBaixarAnexos} />
         </div>
       )}
     </div>
@@ -298,6 +313,7 @@ export default function SecaoHistorico({
   isGerente,
   usuarioLogadoId,
   projetoId,
+  podeBaixarAnexos = false,
   autorProjetoId,
   onComentar,
   onResponder,
@@ -367,6 +383,7 @@ export default function SecaoHistorico({
                 isGerente={isGerente}
                 usuarioLogadoId={usuarioLogadoId}
                 projetoId={projetoId}
+                podeBaixarAnexos={podeBaixarAnexos}
                 autorProjetoId={autorProjetoId}
                 onResponder={handleResponder}
                 onExcluir={onExcluir}

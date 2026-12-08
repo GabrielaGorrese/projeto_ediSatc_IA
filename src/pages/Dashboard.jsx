@@ -18,7 +18,7 @@ import {
 } from "@heroicons/react/24/outline";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, usuarioAtual } from "../api/client.js";
 import {
   CORES,
   formatar,
@@ -93,7 +93,7 @@ function formatarHoras(h) {
 export default function Dashboard() {
   useTitulo("Dashboard");
   const usuario = useMemo(
-    () => JSON.parse(localStorage.getItem("usuario") || "{}"),
+    () => usuarioAtual(),
     [],
   );
   const [dados, setDados] = useState(null);
@@ -104,7 +104,7 @@ export default function Dashboard() {
     if (!usuario.id) return;
     setCarregando(true);
     setErro("");
-    apiFetch(`/dashboard?usuario_id=${usuario.id}`)
+    apiFetch("/dashboard")
       .then(setDados)
       .catch((e) => setErro(e.message))
       .finally(() => setCarregando(false));
@@ -255,7 +255,7 @@ function Painel({ d }) {
               valor={formatar.numero(atrasadas)}
               rotulo="Pendências em atraso"
               tom={atrasadas > 0 ? "critico" : "texto"}
-              para={atrasadas > 0 ? "/projetos-pendentes" : undefined}
+              para={atrasadas > 0 ? "/projetos" : undefined}
             />
           </Metricas>
         </Grupo>

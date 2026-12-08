@@ -1,327 +1,299 @@
+# Resumo e classificação de editais por IA (Gemini ou Ollama).
+#
+# Fluxo: baixa o PDF -> extrai o texto -> manda para a IA -> confere a resposta.
+# Os dois provedores usam o MESMO prompt e o MESMO schema de resposta, que é o
+# formato lido por banco.repositorio.inserir_edital().
+#
+# Em caso de falha, as funções devolvem {"erro": "<motivo legível>"} em vez de
+# levantar exceção; o pipeline grava o motivo no edital para o gerente ver.
 import io
 import json
-import requests
+
 import PyPDF2
-import google.generativeai as genai
+import requests
 
-from config import GEMINI_API_KEY, GEMINI_MODELO, OLLAMA_MODELO, OLLAMA_NUM_CTX
+import config
 
-# Configura a chave do Gemini uma vez, ao importar o módulo.
-genai.configure(api_key=GEMINI_API_KEY)
+AREAS = [
+    "Inovação", "Empreendedorismo", "Biotecnologia", "Sustentabilidade",
+    "Industrial", "Marketing", "Computação", "Mecânica", "Elétrica",
+]
 
-MAX_CHARS_TEXTO = OLLAMA_NUM_CTX * 3
+CAMPOS_TEXTO = [
+    "resumo", "objetivo_principal", "area_atuacao", "custos", "bolsas", "financiamento",
+    "elegibilidade", "requisitos", "desclassificacao", "submissao",
+]
 
-
-def analisar_edital_pdf_gemini(url):
-    print(f"   Baixando PDF: {url[:70]}...")
-
-    # 1) Baixar o PDF (fingindo ser um navegador com o User-Agent)
-    headers = {"User-Agent": "Mozilla/5.0"}
-    try:
-        resposta = requests.get(url, headers=headers, timeout=15)
-        resposta.raise_for_status()
-    except requests.exceptions.RequestException as e:
-        return {"erro": f"Erro ao baixar o arquivo: {e}"}
-
-    # 2) Extrair o texto de todas as páginas do PDF
-    texto_extraido = ""
-    try:
-        arquivo_pdf = io.BytesIO(resposta.content)
-        leitor = PyPDF2.PdfReader(arquivo_pdf)
-        for pagina in leitor.pages:
-            texto = pagina.extract_text()
-            if texto:
-                texto_extraido += texto + "\n"
-    except Exception as e:
-        return {"erro": f"Erro ao ler o PDF: {e}"}
-
-    if not texto_extraido.strip():
-        return {"erro": "PDF sem texto legível (provavelmente imagem escaneada)."}
-
-    print("Resumindo com o Gemini...")
-
-    # 3) Montar o modelo e o prompt
-    modelo = genai.GenerativeModel(GEMINI_MODELO)
-
-    prompt = f"""
-    Analise o texto do edital a seguir.
-
-    Sua tarefa é atuar como um analista. Resuma os detalhes do edital, catalogando-os
-    para facilitar o trabalho dos colaboradores. Seja objetivo e claro.
-    Não invente informações que não estejam no texto.
-    Se algum campo não for encontrado no edital, retorne somente "Não informado".
-
-    Estrutura esperada:
-
-    - resumo: Uma visão geral do edital, focando nos principais pontos e ofertas. Direta, curta e objetiva. (Máximo de linhas: 4)
-    - objetivo_principal: Principal objetivo do edital. Ressalte o que esse edital busca aprimorar, e como isso deve ser feito. (Máximo de linhas: 2)
-    - area_atuacao: Retorne as grandes áreas de atuação desse edital, focando em cursos de graduação ou setores de serviço. (Máximo de linhas: 2)
-    - pesquisadores_necessarios: Liste diferentes áreas e perfis que são necessários para o sucesso do edital, com justificativa. (Cada área/perfil será um item diferente de um dicionário. Número máximo de itens: 4)
-    - custos: Retorne os custos e recursos envolvidos no edital para seus participantes, bem como as possíveis contrapartidas. (Máximo de linhas: 2)
-    - bolsas: Destaque as bolsas oferecidas, ressaltando valores, critérios, quantidade e duração. (Máximo de linhas: 4)
-    - financiamento: Valor total disponibilizado pela organização fomentadora em R$, seja em valores precisos ou faixas de preço. (Retorne somente a moeda e o valor, ex: "R$ 500.000,00" ou "R$ 500.000,00 a R$ 1.000.000,00")
-    - prazos: Retorne três datas, formatadas em dd/mm/yyy: Data de abertura para submissões, Data de limite para submissões e Data da divulgação de resultados.
-    - elegibilidade: Resuma os critérios de elegibilidade, destacando quem pode participar e quais são as restrições. (Máximo de linhas: 4)
-    - requisitos: Liste os requisitos obrigatórios para a participação, incluindo documentação, qualificações e experiência necessária. (Máximo de linhas: 4)
-    - desclassificacao: Destaque os motivos que podem levar à desclassificação. (Máximo de linhas: 4)
-    - submissao: Explique o processo de submissão, incluindo etapas, formatos aceitos e prazos. (Máximo de linhas: 4)
-    - tags: Escolha EXATAMENTE 3 tags que definam o edital. As opções são, exclusivamente:
-            Inovação, Empreendedorismo, Biotecnologia, Sustentabilidade,
-            Industrial, Marketing, Computação, Mecânica, Elétrica
-    
-
-    Retorne EXCLUSIVAMENTE em JSON, exatamente nesta estrutura (sem markdown):
-    {{
-    "resumo_edital": {{
-        "resumo": "...",
-        "objetivo_principal": "...",
-        "area_atuacao": "...",
-        "pesquisadores_necessarios": ["...", "..."],
-        "custos": "...",
-        "bolsas": "...",
-        "financiamento": "...",
-        "prazos": {{
-        "abertura_submissoes": "...",
-        "limite_submissoes": "...",
-        "divulgacao_resultados": "..."
-        }},
-        "elegibilidade": "...",
-        "requisitos": "...",
-        "desclassificacao": "...",
-        "submissao": "...",
-        "tags": ["...", "...", "..."]
-    }}
-    }}
-
-    Texto extraído do edital (PDF):
-    {texto_extraido}
-    """
-
-    schema = {
-        "type": "object",
-        "properties": {
-            "resumo_edital": {
-                "type": "object",
-                "properties": {
-                    "resumo": {"type": "string"},
-                    "objetivo_principal": {"type": "string"},
-                    "area_atuacao": {"type": "string"},
-                    "pesquisadores_necessarios": {
-                        "type": "array",
-                        "items": {"type": "string"}
+# JSON Schema da resposta (usado pelo Gemini e pelo Ollama).
+SCHEMA_RESPOSTA = {
+    "type": "object",
+    "properties": {
+        "resumo_edital": {
+            "type": "object",
+            "properties": {
+                **{campo: {"type": "string"} for campo in CAMPOS_TEXTO},
+                "pesquisadores_necessarios": {"type": "array", "items": {"type": "string"}, "maxItems": 4},
+                "prazos": {
+                    "type": "object",
+                    "properties": {
+                        "abertura_submissoes": {"type": "string"},
+                        "limite_submissoes": {"type": "string"},
+                        "divulgacao_resultados": {"type": "string"},
                     },
-                    "custos": {"type": "string"},
-                    "bolsas": {"type": "string"},
-                    "financiamento": {"type": "string"},
-                    "prazos": {
-                        "type": "object",
-                        "properties": {
-                            "abertura_submissoes": {"type": "string"},
-                            "limite_submissoes": {"type": "string"},
-                            "divulgacao_resultados": {"type": "string"}
-                        },
-                        "required": [
-                            "abertura_submissoes",
-                            "limite_submissoes",
-                            "divulgacao_resultados"
-                        ]
-                    },
-                    "elegibilidade": {"type": "string"},
-                    "requisitos": {"type": "string"},
-                    "desclassificacao": {"type": "string"},
-                    "submissao": {"type": "string"},
-                    "tags": {
-                        "type": "array",
-                        "items": {
-                            "type": "string",
-                            "enum": [
-                                "Inovação",
-                                "Empreendedorismo",
-                                "Biotecnologia",
-                                "Sustentabilidade",
-                                "Industrial",
-                                "Marketing",
-                                "Computação",
-                                "Mecânica",
-                                "Elétrica"
-                            ]
-                        }
-                    }
+                    "required": ["abertura_submissoes", "limite_submissoes", "divulgacao_resultados"],
                 },
-                "required": [
-                    "resumo",
-                    "objetivo_principal",
-                    "area_atuacao",
-                    "pesquisadores_necessarios",
-                    "custos",
-                    "bolsas",
-                    "financiamento",
-                    "prazos",
-                    "elegibilidade",
-                    "requisitos",
-                    "desclassificacao",
-                    "submissao",
-                    "tags"
-                ]
-            }
-        },
-        "required": ["resumo_edital"]
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": AREAS},
+                    "minItems": 1,
+                    "maxItems": 3,
+                },
+            },
+            "required": CAMPOS_TEXTO + ["pesquisadores_necessarios", "prazos", "tags"],
+        }
+    },
+    "required": ["resumo_edital"],
+}
+
+INSTRUCOES = f"""
+Analise o texto do edital a seguir e responda SEMPRE em português.
+
+Sua tarefa é atuar como um analista. Resuma os detalhes do edital, catalogando-os
+para facilitar o trabalho dos colaboradores. Seja objetivo e claro.
+Não invente informações que não estejam no texto.
+Se algum campo não for encontrado no edital, retorne somente "Não informado".
+
+Campos:
+- resumo: visão geral do edital, focando nos principais pontos e ofertas. Direta, curta e objetiva. (Máximo de linhas: 4)
+- objetivo_principal: principal objetivo do edital. Ressalte o que ele busca aprimorar e como. (Máximo de linhas: 2)
+- area_atuacao: grandes áreas de atuação, focando em cursos de graduação ou setores de serviço. (Máximo de linhas: 2)
+- pesquisadores_necessarios: áreas e perfis necessários para o sucesso do edital, com justificativa. (Um item por perfil, no máximo 4)
+- custos: custos e recursos envolvidos para os participantes e possíveis contrapartidas. (Máximo de linhas: 2)
+- bolsas: bolsas oferecidas, com valores, critérios, quantidade e duração. (Máximo de linhas: 4)
+- financiamento: valor total disponibilizado pela organização em R$, exato ou em faixa. (Somente moeda e valor, ex: "R$ 500.000,00" ou "R$ 500.000,00 a R$ 1.000.000,00")
+- prazos: três datas no formato dd/mm/aaaa: abertura das submissões, limite das submissões e divulgação dos resultados.
+- elegibilidade: critérios de elegibilidade: quem pode participar e quais as restrições. (Máximo de linhas: 4)
+- requisitos: requisitos obrigatórios: documentação, qualificações e experiência. (Máximo de linhas: 4)
+- desclassificacao: motivos que podem levar à desclassificação. (Máximo de linhas: 4)
+- submissao: processo de submissão: etapas, formatos aceitos e prazos. (Máximo de linhas: 4)
+- tags: EXATAMENTE 3 tags que definam o edital, escolhidas exclusivamente entre:
+  {", ".join(AREAS)}
+
+Retorne EXCLUSIVAMENTE um JSON (sem markdown) com a chave "resumo_edital" contendo esses campos.
+"""
+
+TAMANHO_MAXIMO_PDF = 30 * 1024 * 1024
+# PDFs até este tamanho podem ir direto para o Gemini (limite de envio inline).
+TAMANHO_MAXIMO_PDF_INLINE = 18 * 1024 * 1024
+MARCA_CORTE = "\n\n[... trecho do meio do edital omitido por tamanho ...]\n\n"
+
+
+class FalhaResumo(Exception):
+    """Falha com mensagem para o gerente (gravada no edital)."""
+
+
+# ---------------------------------------------------------------------------
+# PDF
+# ---------------------------------------------------------------------------
+
+def baixar_pdf(url):
+    try:
+        resposta = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=60, stream=True)
+        resposta.raise_for_status()
+        conteudo = b""
+        for bloco in resposta.iter_content(1024 * 256):
+            conteudo += bloco
+            if len(conteudo) > TAMANHO_MAXIMO_PDF:
+                raise FalhaResumo(f"O PDF passa de {TAMANHO_MAXIMO_PDF // (1024 * 1024)} MB.")
+    except requests.exceptions.RequestException as e:
+        raise FalhaResumo(f"Não foi possível baixar o PDF: {e}")
+    if not conteudo.lstrip().startswith(b"%PDF"):
+        raise FalhaResumo("O link do edital não aponta para um arquivo PDF.")
+    return conteudo
+
+
+def extrair_texto(pdf):
+    try:
+        leitor = PyPDF2.PdfReader(io.BytesIO(pdf))
+        return "\n".join(t for t in (p.extract_text() for p in leitor.pages) if t)
+    except Exception as e:
+        raise FalhaResumo(f"Não foi possível ler o PDF: {e}")
+
+
+def limitar_texto(texto, limite):
+    """Corta textos muito longos mantendo o começo (regras, elegibilidade) e o
+    fim (cronograma, prazos), que costumam ser as partes mais importantes."""
+    if limite <= 0 or len(texto) <= limite:
+        return texto, False
+    inicio = int(limite * 0.75)
+    fim = limite - inicio
+    return texto[:inicio] + MARCA_CORTE + texto[-fim:], True
+
+
+# ---------------------------------------------------------------------------
+# Resposta
+# ---------------------------------------------------------------------------
+
+def normalizar_resposta(dados):
+    """Confere a resposta da IA e devolve no formato do banco ({"resumo_edital": {...}})."""
+    r = dados.get("resumo_edital") if isinstance(dados, dict) else None
+    if not isinstance(r, dict):
+        raise FalhaResumo("A IA respondeu fora do formato esperado (sem 'resumo_edital').")
+
+    def texto(v):
+        if isinstance(v, (list, dict)):
+            v = json.dumps(v, ensure_ascii=False)
+        return str(v).strip() if v is not None else None
+
+    resumo = {campo: texto(r.get(campo)) for campo in CAMPOS_TEXTO}
+    if not any(v and v != "Não informado" for v in resumo.values()):
+        raise FalhaResumo("A IA não encontrou informações no edital (todos os campos vazios).")
+
+    pesquisadores = r.get("pesquisadores_necessarios") or []
+    resumo["pesquisadores_necessarios"] = [texto(p) for p in pesquisadores if p][:4] if isinstance(pesquisadores, list) else [texto(pesquisadores)]
+
+    prazos = r.get("prazos") if isinstance(r.get("prazos"), dict) else {}
+    resumo["prazos"] = {
+        chave: texto(prazos.get(chave)) or "Não informado"
+        for chave in ("abertura_submissoes", "limite_submissoes", "divulgacao_resultados")
     }
 
-    config_geracao = genai.GenerationConfig(
-        response_mime_type="application/json",
-        temperature=0.2,
-        response_schema=schema
-    )
+    tags = r.get("tags") if isinstance(r.get("tags"), list) else []
+    resumo["tags"] = list(dict.fromkeys(t for t in tags if t in AREAS))[:3]
+    return {"resumo_edital": resumo}
 
-    # 4) Chamar o Gemini e converter a resposta em dicionário Python
+
+def _ler_json(texto):
     try:
-        resposta_ia = modelo.generate_content(
-            prompt, generation_config=config_geracao)
-        return json.loads(resposta_ia.text)
+        return json.loads(texto or "")
     except json.JSONDecodeError:
-        return {"erro": "A IA não retornou um JSON válido.", "resposta_bruta": resposta_ia.text}
+        raise FalhaResumo("A IA não retornou um JSON válido.")
+
+
+# ---------------------------------------------------------------------------
+# Provedores
+# ---------------------------------------------------------------------------
+
+_cliente_gemini = None
+
+
+def _gemini():
+    global _cliente_gemini
+    if _cliente_gemini is None:
+        if not config.GEMINI_API_KEY:
+            raise FalhaResumo("GEMINI_API_KEY não configurada no .env.")
+        from google import genai
+        from google.genai import types
+        _cliente_gemini = genai.Client(
+            api_key=config.GEMINI_API_KEY,
+            http_options=types.HttpOptions(
+                timeout=180_000,  # ms
+                # tenta de novo sozinho em limite de cota e instabilidade do serviço
+                retry_options=types.HttpRetryOptions(
+                    attempts=3, initial_delay=5, max_delay=60, http_status_codes=[429, 500, 502, 503, 504]
+                ),
+            ),
+        )
+    return _cliente_gemini
+
+
+def _resumir_com_gemini(texto=None, pdf=None):
+    from google.genai import errors, types
+
+    if texto is not None:
+        conteudo = [INSTRUCOES + "\nTexto extraído do edital (PDF):\n" + texto]
+    else:
+        # PDF escaneado: o Gemini lê o documento (inclusive imagens) diretamente
+        conteudo = [types.Part.from_bytes(data=pdf, mime_type="application/pdf"), INSTRUCOES]
+    try:
+        resposta = _gemini().models.generate_content(
+            model=config.GEMINI_MODELO,
+            contents=conteudo,
+            config=types.GenerateContentConfig(
+                temperature=0.2,
+                response_mime_type="application/json",
+                response_json_schema=SCHEMA_RESPOSTA,
+            ),
+        )
+    except errors.APIError as e:
+        raise FalhaResumo(f"Erro na API do Gemini ({e.code}): {e.message}")
     except Exception as e:
-        return {"erro": f"Erro na API do Gemini: {e}"}
+        raise FalhaResumo(f"Erro ao chamar o Gemini: {e}")
+    if not resposta.text:
+        motivo = getattr(resposta.candidates[0], "finish_reason", None) if resposta.candidates else None
+        raise FalhaResumo(f"O Gemini não devolveu resposta (motivo: {motivo or 'desconhecido'}).")
+    return _ler_json(resposta.text)
+
+
+def _resumir_com_ollama(texto):
+    payload = {
+        "model": config.OLLAMA_MODELO,
+        "prompt": INSTRUCOES + "\nTexto extraído do edital (PDF):\n" + texto,
+        "stream": False,
+        # structured outputs: o schema força o modelo a respeitar a estrutura
+        "format": SCHEMA_RESPOSTA,
+        "options": {"temperature": 0.2, "num_ctx": config.OLLAMA_NUM_CTX, "num_predict": 2048},
+    }
+    try:
+        resposta = requests.post(f"{config.OLLAMA_URL}/api/generate", json=payload, timeout=600)
+        resposta.raise_for_status()
+    except requests.RequestException as e:
+        raise FalhaResumo(f"Erro na API do Ollama: {e}")
+    return _ler_json(resposta.json().get("response", ""))
+
+
+# ---------------------------------------------------------------------------
+# Entrada principal
+# ---------------------------------------------------------------------------
+
+def analisar_edital_pdf(url, provedor=None):
+    """Resume o edital do PDF em `url`.
+
+    Devolve {"resumo_edital": {...}} ou {"erro": "..."}; com {"avisos": [...]}
+    quando algo merece atenção (ex.: texto cortado, PDF escaneado).
+    """
+    provedor = (provedor or config.IA_PROVEDOR).lower()
+    avisos = []
+    try:
+        if provedor not in ("gemini", "ollama"):
+            raise FalhaResumo(f"IA_PROVEDOR desconhecido: {provedor} (use gemini ou ollama).")
+        print(f"   Baixando PDF: {url[:70]}...")
+        pdf = baixar_pdf(url)
+        texto = extrair_texto(pdf)
+
+        if not texto.strip():
+            # PDF só com imagens (escaneado)
+            if provedor != "gemini":
+                raise FalhaResumo(
+                    "PDF escaneado (só imagem): o Ollama não lê imagens. "
+                    "Use IA_PROVEDOR=gemini ou preencha o resumo manualmente."
+                )
+            if len(pdf) > TAMANHO_MAXIMO_PDF_INLINE:
+                raise FalhaResumo("PDF escaneado grande demais para ser lido pela IA. Preencha o resumo manualmente.")
+            avisos.append("PDF escaneado (só imagem): o resumo foi feito pela leitura do documento pelo Gemini.")
+            print("   PDF sem texto: enviando o documento para o Gemini ler...")
+            bruto = _resumir_com_gemini(pdf=pdf)
+        else:
+            limite = config.GEMINI_MAX_CARACTERES if provedor == "gemini" else config.OLLAMA_NUM_CTX * 3
+            texto, cortado = limitar_texto(texto, limite)
+            if cortado:
+                avisos.append(f"Edital muito longo: a IA leu só os primeiros e os últimos trechos ({limite:,} caracteres).".replace(",", "."))
+            print(f"   Resumindo com {provedor.capitalize()}...")
+            bruto = _resumir_com_gemini(texto=texto) if provedor == "gemini" else _resumir_com_ollama(texto)
+
+        resultado = normalizar_resposta(bruto)
+    except FalhaResumo as e:
+        print(f"   FALHA no resumo: {e}")
+        return {"erro": str(e)}
+    if avisos:
+        resultado["avisos"] = avisos
+    return resultado
+
+
+# Nomes antigos, mantidos por compatibilidade.
+def analisar_edital_pdf_gemini(url):
+    return analisar_edital_pdf(url, "gemini")
 
 
 def analisar_edital_pdf_ollama(url):
-    print(f"   Baixando PDF: {url[:70]}...")
-
-    # 1) Baixar o PDF (fingindo ser um navegador com o User-Agent)
-    headers = {"User-Agent": "Mozilla/5.0"}
-    try:
-        resposta = requests.get(url, headers=headers, timeout=15)
-        resposta.raise_for_status()
-    except requests.exceptions.RequestException as e:
-        return {"erro": f"Erro ao baixar o arquivo: {e}"}
-
-    # 2) Extrair o texto de todas as páginas do PDF
-    texto_extraido = ""
-    try:
-        arquivo_pdf = io.BytesIO(resposta.content)
-        leitor = PyPDF2.PdfReader(arquivo_pdf)
-        for pagina in leitor.pages:
-            texto = pagina.extract_text()
-            if texto:
-                texto_extraido += texto + "\n"
-    except Exception as e:
-        return {"erro": f"Erro ao ler o PDF: {e}"}
-
-    if not texto_extraido.strip():
-        return {"erro": "PDF sem texto legível (provavelmente imagem escaneada)."}
-
-    print("Resumindo com o Ollama...")
-
-    # 3) Montar o prompt para o Ollama
-    #    As chaves abaixo precisam bater EXATAMENTE com o que o
-
-    #    banco.repositorio.inserir_edital() lê do "resumo_edital".
-    prompt = f"""
-    Analise o texto do edital a seguir e responda SEMPRE em português.
-
-    Sua tarefa é atuar como um analista. Resuma os detalhes do edital, catalogando-os
-    para facilitar o trabalho dos colaboradores. Seja objetivo e claro.
-    Não invente informações que não estejam no texto.
-    Se algum campo não for encontrado no edital, use "Não informado".
-
-    Estrutura esperada (campos):
-
-    - resumo: visão geral do edital (máx. 4 linhas)
-    - objetivo_principal: máx. 2 linhas
-    - area_atuacao: máx. 2 linhas
-    - pesquisadores_necessarios: lista de áreas/perfis com justificativa
-    - custos: custos envolvidos para o participante (máx. 2 linhas)
-    - bolsas: valores, quantidade e duração (máx. 2 linhas)
-    - financiamento: valor total disponibilizado em R$ (ex: "R$ 500.000,00" ou faixa)
-    - prazos: três datas — abertura, limite de submissão e divulgação
-    - tags: EXATAMENTE 3 tags escolhidas entre:
-            Inovação, Empreendedorismo, Biotecnologia, Sustentabilidade,
-            Industrial, Marketing, Computação, Mecânica, Elétrica
-
-    Retorne EXCLUSIVAMENTE em JSON, exatamente nesta estrutura (sem markdown):
-    {{
-    "resumo_edital": {{
-        "resumo": "...",
-        "objetivo_principal": "...",
-        "area_atuacao": "...",
-        "tags": ["...", "...", "..."],
-        "pesquisadores_necessarios": ["...", "..."],
-        "custos": "...",
-        "bolsas": "...",
-        "financiamento": "...",
-        "prazos": "...",
-        "outras_informacoes_relevantes": "..."
-    }}
-    }}
-    Texto extraído do edital (PDF):
-    {texto_extraido[:MAX_CHARS_TEXTO]}
-    """
-
-    # Structured outputs: passar o schema no "format" força o phi3 a respeitar a
-    # estrutura (o "json" puro só garante JSON válido, não as chaves certas).
-    formato = {
-        "type": "object",
-        "properties": {
-            "resumo_edital": {
-                "type": "object",
-                "properties": {
-                    "resumo": {"type": "string"},
-                    "objetivo_principal": {"type": "string"},
-                    "area_atuacao": {"type": "string"},
-                    "tags": {
-                        "type": "array",
-                        "items": {
-                            "type": "string",
-                            "enum": [
-                                "Inovação", "Empreendedorismo", "Biotecnologia",
-                                "Sustentabilidade", "Industrial", "Marketing",
-                                "Computação", "Mecânica", "Elétrica"
-                            ]
-                        },
-                        "minItems": 1,
-                        "maxItems": 3
-                    },
-                    "pesquisadores_necessarios": {
-                        "type": "array",
-                        "items": {"type": "string"}
-                    },
-                    "custos": {"type": "string"},
-                    "bolsas": {"type": "string"},
-                    "financiamento": {"type": "string"},
-                    "prazos": {"type": "string"},
-                    "outras_informacoes_relevantes": {"type": "string"}
-                },
-                "required": [
-                    "resumo", "objetivo_principal", "area_atuacao", "tags",
-                    "pesquisadores_necessarios", "custos", "bolsas", "financiamento",
-                    "prazos", "outras_informacoes_relevantes"
-                ]
-            }
-        },
-        "required": ["resumo_edital"]
-    }
-
-    enderco_ollama = "http://localhost:11434/api/generate"
-
-    payload = {
-        "model": OLLAMA_MODELO,
-        "prompt": prompt,
-        "stream": False,
-        "format": formato,
-        "options": {
-            "temperature": 0.2,
-            "num_ctx": OLLAMA_NUM_CTX,
-            "num_predict": 2048,
-        },
-    }
-
-    try:
-        resposta = requests.post(enderco_ollama, json=payload, timeout=600)
-        resposta.raise_for_status()
-        texto_ia = resposta.json().get("response", "")
-        return json.loads(texto_ia)
-    except json.JSONDecodeError:
-        return {"erro": "A IA não retornou um JSON válido.", "resposta_bruta": texto_ia}
-    except requests.RequestException as e:
-        return {"erro": f"Erro na API do Ollama: {e}"}
+    return analisar_edital_pdf(url, "ollama")

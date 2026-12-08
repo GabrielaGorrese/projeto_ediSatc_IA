@@ -2,7 +2,7 @@ import useTitulo from "../hooks/useTitulo.js";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import logo from "../assets/edisatc-logo.png";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, salvarSessao, consumirDestino } from "../api/client.js";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #1B4D3B 0%, #143A2D 100%)";
@@ -21,12 +21,12 @@ export default function LoginPage() {
     setErro("");
     setCarregando(true);
     try {
-      const usuario = await apiFetch("/login", {
+      const sessao = await apiFetch("/login", {
         method: "POST",
         body: JSON.stringify({ email, senha }),
       });
-      localStorage.setItem("usuario", JSON.stringify(usuario));
-      navigate("/editais-abertos");
+      salvarSessao(sessao);
+      navigate(consumirDestino("/editais-abertos"), { replace: true });
     } catch (err) {
       setErro(err.message);
     } finally {

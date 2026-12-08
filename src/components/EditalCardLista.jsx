@@ -14,52 +14,15 @@ import {
   TrashIcon,
   PencilSquareIcon
 } from "@heroicons/react/24/solid";
-import { apiFetch, API_URL } from "../api/client.js";
-import ConfirmacaoModal from "./ConfirmacaoModal"
+import { apiFetch, API_URL, usuarioAtual } from "../api/client.js";
 import MotivoModal from "./MotivoModal.jsx";
 import { MOTIVOS_ARQUIVAMENTO_PROJETO } from "../constants/motivos.js";
 import PrazoAvaliacao from "./PrazoAvaliacao.jsx";
 import IdentificacaoEdital from "./IdentificacaoEdital.jsx";
+import ExcluirEditalModal from "./ExcluirEditalModal.jsx";
 import Selo, { SeloStatusProjeto } from "./Selo.jsx";
+import { parseData, formatarData } from "../utils/datas.js";
 
-
-function parseData(valor) {
-  if (!valor || valor === "--") return null;
-  const m = String(valor).match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  const d = new Date(valor);
-  return isNaN(d) ? null : d;
-}
-
-function formatarData(valor) {
-  const d = parseData(valor);
-  return d ? d.toLocaleDateString("pt-BR") : "—";
-}
-
-function statusEdital(prazoFinal) {
-  const d = parseData(prazoFinal);
-  if (!d) return "Sem prazo";
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  return d >= hoje ? "A vencer" : "Vencido";
-}
-
-function diasRestantes(prazoFinal) {
-  const d = parseData(prazoFinal);
-  if (!d) return null;
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  const diff = Math.ceil((d - hoje) / (1000 * 60 * 60 * 24));
-  return diff;
-}
-
-function CategoriaTag({ children }) {
-  return (
-    <span className="inline-block rounded border border-primaria-clara bg-primaria-suave/25 px-3 py-1 text-xs font-bold tracking-wide text-primaria">
-      {children}
-    </span>
-  );
-}
 
 function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
   const [menuAberto, setMenuAberto] = useState(false);
@@ -142,11 +105,10 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
     if (processando) return;
     setProcessando(true);
     try {
-      const usuarioId = JSON.parse(localStorage.getItem("usuario") || "{}").id;
       await apiFetch(`/projetos/${projeto.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "arquivado", motivo_arquivamento: motivo, usuario_id: usuarioId }),
+        body: JSON.stringify({ status: "arquivado", motivo_arquivamento: motivo }),
       });
       onSucesso?.("arquivar");
       onArquivar?.(projeto.id);
@@ -263,11 +225,10 @@ export default function EditalCardLista({
   onEditalDeletado,
 }) {
   const navigate = useNavigate();
-  const [deletando, setDeletando] = useState(false);
   const [modalDeletarAberto, setModalDeletarAberto] = useState(false);
 
   const usuario = useMemo(
-    () => JSON.parse(localStorage.getItem("usuario") || "{}"),
+    () => usuarioAtual(),
     []
   );
   const isGerente = usuario?.cargo === "GERENTE";
@@ -290,26 +251,10 @@ export default function EditalCardLista({
     event.stopPropagation();
     setMenuAberto(false);
 
-    if (deletando) return;
     setModalDeletarAberto(true);
   }
 
-  async function confirmarDelecao() {
-    setModalDeletarAberto(false);
-    setDeletando(true);
 
-    try {
-      await apiFetch(`/editais/${edital.id}`, {
-        method: "DELETE",
-      });
-      onEditalDeletado?.(edital.id);
-    } catch (err) {
-      console.error("Erro ao deletar edital:", err);
-      avisar("Não foi possível deletar o edital. Tente novamente.", "erro");
-    } finally {
-      setDeletando(false);
-    }
-  }
 
   function handleAbrirMenu(event) {
     event.preventDefault();
@@ -396,7 +341,7 @@ export default function EditalCardLista({
                   className="cursor-pointer flex items-center w-full rounded-md px-3 py-2 text-left text-sm font-medium leading-snug text-perigo hover:bg-perigo/10"
                 >
                   <TrashIcon className="text-perigo mr-2 inline size-4" />
-                  {deletando ? "Deletando..." : "Deletar"}
+                  Deletar
                 </button>
               )}
             </div>
@@ -439,15 +384,16 @@ export default function EditalCardLista({
         </div>
       </div>
 
-      <ConfirmacaoModal
+      <ExcluirEditalModal
+        edital={edital}
         aberto={modalDeletarAberto}
-        titulo="Deletar edital?"
-        mensagem="Essa ação não pode ser desfeita. Deseja realmente deletar este edital?"
         aoFechar={() => setModalDeletarAberto(false)}
-        aoConfirmar={confirmarDelecao}
+        aoExcluir={(id) => {
+          setModalDeletarAberto(false);
+          onEditalDeletado?.(id);
+        }}
       />
     </div>
   );
 }
 
-export { parseData, formatarData, statusEdital, diasRestantes, CategoriaTag };

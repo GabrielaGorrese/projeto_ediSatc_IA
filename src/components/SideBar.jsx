@@ -2,22 +2,17 @@ import { useState, useRef, useEffect } from "react";
 import { useLocation, Link, useNavigate } from "react-router-dom";
 import {
   DocumentTextIcon,
-  ArchiveBoxIcon,
   FolderIcon,
-  ClockIcon,
-  CheckCircleIcon,
   InboxIcon,
-  LightBulbIcon,
-  PaperClipIcon,
-  UserIcon,
-  ArrowsRightLeftIcon,
   ChartPieIcon,
   Bars3Icon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { EllipsisVerticalIcon, ArrowLeftStartOnRectangleIcon } from "@heroicons/react/24/solid";
-import { API_URL, apiFetch } from "../api/client.js";
+import { API_URL, apiFetch, sair, usuarioAtual } from "../api/client.js";
 
+// Menu lateral. "Meus projetos" fica no perfil (abas "Como solicitante" e "Como
+// membro"); aprovados e arquivados são abas da página de projetos.
 const SECOES = [
   {
     titulo: "Gerenciamento",
@@ -31,51 +26,17 @@ const SECOES = [
     titulo: "Chamadas públicas",
     icon: DocumentTextIcon,
     itens: [
-      { label: "Editais", to: "/editais-abertos", icon: DocumentTextIcon },
-      { label: "Projetos", to: "/projetos-pendentes", icon: FolderIcon },
-      // { label: "Editais arquivados", to: "/editais-arquivados", icon: ArchiveBoxIcon },
+      { label: "Editais", to: "/editais-abertos", icon: DocumentTextIcon, ativoEm: ["/editais/"] },
+      { label: "Projetos", to: "/projetos", icon: FolderIcon, prefixo: true },
     ],
   },
-  //{
-  //  titulo: "Projetos",
-  //  icon: FolderIcon,
-  //  itens: [
-      // { label: "Meus projetos", to: "/meus-projetos", icon: FolderIcon },
-      
-  //    { label: "Projetos aprovados", to: "/projetos-aprovados", icon: CheckCircleIcon },
-  //    { label: "Projetos arquivados", to: "/projetos-arquivados", icon: InboxIcon },
-  //  ],
-  //},
-  // {
-  //   titulo: "Prop. intelectual",
-  //   icon: LightBulbIcon,
-  //   itens: [
-  //     { label: "Pedidos de patente", to: "/pedidos-de-patente" },
-  //     { label: "Marcas registradas", to: "/marcas-registradas" },
-  //     { label: "Softwares registrados", to: "/softwares-registrados" },
-  //   ],
-  // },
-  // {
-  //   titulo: "Documentos",
-  //   icon: PaperClipIcon,
-  //   itens: [
-  //     { label: "Modelos de contrato", to: "/modelos-de-contrato" },
-  //     { label: "Contratos NDA", to: "/contratos-nda" },
-  //     { label: "Formulários", to: "/formularios" },
-  //   ],
-  // },
-  // {
-  //   titulo: "Pesquisadores",
-  //   icon: UserIcon,
-  //   itens: [{ label: "Índice H", to: "/indice-h" }],
-  // },
 ];
 
 export default function SideBar() {
   const navigate = useNavigate();
 
   const { pathname } = useLocation();
-  const usuario = JSON.parse(localStorage.getItem("usuario") || "{}");
+  const usuario = usuarioAtual();
   const nomeExibido = usuario.nome || usuario.email?.split("@")[0] || "Usuário";
   const inicial = nomeExibido.charAt(0).toUpperCase();
 
@@ -85,7 +46,7 @@ export default function SideBar() {
   // contador de editais aguardando triagem (só gerentes); recarrega a cada troca de página
   useEffect(() => {
     if (!isGerente || !usuario.id) return;
-    apiFetch(`/triagem/editais/contagem?usuario_id=${usuario.id}`)
+    apiFetch("/triagem/editais/contagem")
       .then((r) => setPendentesTriagem(r.pendentes))
       .catch(() => {}); // é só um adicional visual: se falhar, o menu segue funcionando
   }, [pathname, isGerente, usuario.id]);
@@ -114,15 +75,20 @@ export default function SideBar() {
     return () => document.removeEventListener("keydown", aoTeclar);
   }, [gavetaAberta]);
 
-  const itensVisiveis = SECOES.flatMap((secao) =>
-    secao.itens.filter((item) => !item.somenteGerente || isGerente)
-  );
+  // seções com os itens que este usuário pode ver (seção sem itens não aparece)
+  const secoesVisiveis = SECOES.map((secao) => ({
+    ...secao,
+    itens: secao.itens.filter((item) => !item.somenteGerente || isGerente),
+  })).filter((secao) => secao.itens.length > 0);
+  const itensVisiveis = secoesVisiveis.flatMap((secao) => secao.itens);
   const estaAtivo = (item) =>
-    pathname === item.to || (item.prefixo && pathname.startsWith(item.to + "/"));
+    pathname === item.to ||
+    (item.prefixo && pathname.startsWith(item.to + "/")) ||
+    (item.ativoEm || []).some((p) => pathname.startsWith(p));
 
-  function handleSair() {
-    localStorage.removeItem("usuario");
+  async function handleSair() {
     setMenuAberto(false);
+    await sair();
     navigate("/");
   }
 
@@ -216,18 +182,16 @@ export default function SideBar() {
       </div>
 
       <nav className="mt-5 flex-1 space-y-6 overflow-y-auto">
-        {SECOES.map((secao) => (
+        {secoesVisiveis.map((secao) => (
           <div key={secao.titulo}>
             <p className="px-2 text-[11px] font-medium uppercase tracking-wider text-white/60">
               {secao.titulo}
             </p>
 
             <div className="mt-2 space-y-0.5">
-              {secao.itens
-                .filter((item) => !item.somenteGerente || isGerente)
-                .map((item) => {
+              {secao.itens.map((item) => {
                 const ativo =
-                  pathname === item.to || (item.prefixo && pathname.startsWith(item.to + "/"));
+                  estaAtivo(item);
                 const Icone = item.icon;
                 return (
                   <Link

@@ -1,9 +1,10 @@
 import { EsqueletoCards } from "../components/Esqueleto.jsx";
 import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useMemo } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
-import EditalCardLista, { parseData, statusEdital } from "../components/EditalCardLista.jsx";
+import EditalCardLista from "../components/EditalCardLista.jsx";
+import { parseData } from "../utils/datas.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
@@ -89,7 +90,9 @@ export default function Projetos() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [modo, setModo] = useState("pendente"); // "pendente" | "aprovado" | "arquivado"
+  // a aba fica na URL (/projetos?status=aprovado), para links e o botão voltar
+  const [parametros, setParametros] = useSearchParams();
+  const modo = parametros.get("status") in TITULOS ? parametros.get("status") : "pendente";
 
   const [editais, setEditais] = useState([]);
   const [projetos, setProjetos] = useState([]);
@@ -98,7 +101,6 @@ export default function Projetos() {
 
   const [ordemPrazo, setOrdemPrazo] = useState(null);
   const [ordemOrg, setOrdemOrg] = useState(null);
-  const [filtroStatus, setFiltroStatus] = useState(null);
 
   const [busca, setBusca] = useState("");
 
@@ -110,9 +112,9 @@ export default function Projetos() {
     if (location.state?.projetoCriado) {
       setModalAberto(true);
       // Limpa o state da navegação pra não reabrir o modal num refresh/voltar
-      navigate(location.pathname, { replace: true, state: {} });
+      navigate(location.pathname + location.search, { replace: true, state: {} });
     }
-  }, [location.state, location.pathname, navigate]);
+  }, [location.state, location.pathname, location.search, navigate]);
 
   function carregarDados() {
     setCarregando(true);
@@ -147,7 +149,7 @@ export default function Projetos() {
 
   function trocarModo(novoModo) {
     if (novoModo === modo) return;
-    setModo(novoModo);
+    setParametros(novoModo === "pendente" ? {} : { status: novoModo }, { replace: true });
     setPagina(1);
   }
 
@@ -186,17 +188,9 @@ export default function Projetos() {
     setPagina(1);
   }
 
-  function ciclarStatus() {
-    setFiltroStatus((s) =>
-      s === null ? "A vencer" : s === "A vencer" ? "Vencido" : null
-    );
-    setPagina(1);
-  }
-
   function limparFiltros() {
     setOrdemPrazo(null);
     setOrdemOrg(null);
-    setFiltroStatus(null);
     setPagina(1);
   }
 
@@ -217,9 +211,6 @@ export default function Projetos() {
       );
     }
 
-    if (filtroStatus) {
-      lista = lista.filter((e) => statusEdital(e.prazo_final) === filtroStatus);
-    }
 
     if (ordemPrazo) {
       lista.sort((a, b) => {
@@ -241,7 +232,7 @@ export default function Projetos() {
     }
 
     return lista;
-  }, [editaisComProjeto, projetosPorEdital, busca, ordemPrazo, ordemOrg, filtroStatus]);
+  }, [editaisComProjeto, projetosPorEdital, busca, ordemPrazo, ordemOrg]);
 
   const totalPaginas = Math.max(1, Math.ceil(editaisFiltrados.length / POR_PAGINA));
   const paginaAtual = editaisFiltrados.slice(
@@ -249,7 +240,7 @@ export default function Projetos() {
     pagina * POR_PAGINA
   );
 
-  const temFiltro = ordemPrazo || ordemOrg || filtroStatus;
+  const temFiltro = ordemPrazo || ordemOrg;
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
@@ -307,12 +298,6 @@ export default function Projetos() {
           >
             Organização
           </FiltroBotao>
-
-          {/*
-          <FiltroBotao icon={<SortIcon />} ativo={!!filtroStatus} onClick={ciclarStatus}>
-            {filtroStatus ?? "Status"}
-          </FiltroBotao>
-          */}
 
           {temFiltro && (
             <FiltroBotao icon={<TrashIcon />} onClick={limparFiltros} className="ml-auto">

@@ -1,4 +1,8 @@
-# faz webscraping de páginas específicas (fapesc e finep) e lista editais encontrados, coletando dados
+# Webscraping das agências de fomento.
+#
+# Só a FAPESC está ligada ao pipeline (pipeline.FONTES). As funções de FINEP,
+# CNPq e CAPES ficam aqui como ponto de partida, mas ainda usam o formato antigo
+# de retorno e não foram validadas contra os sites atuais.
 
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -28,134 +32,155 @@ def conectarWebDriver():
 
 # site fapesc
 
+URL_FAPESC = "https://fapesc.sc.gov.br/chamadas-abertas/"
 
-def scrapingFAPESC(editaisCadastrados):
+# XPath "sem diferenciar maiúsculas": translate() para minúsculas (com acentos comuns)
+_MINUSC = "translate({}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZÇÃÁÉÍÓÚÊÔ', 'abcdefghijklmnopqrstuvwxyzçãáéíóúêô')"
+_RE_DATA = re.compile(r"\b\d{2}/\d{2}/\d{4}\b")
+_RE_ERRATA = re.compile(r"retifica|errata", re.IGNORECASE)
+
+
+class ColetaFalhou(Exception):
+    """A coleta não pôde nem começar (Chrome não abriu, site fora do ar...)."""
+
+
+def _primeiro(driver, xpaths):
+    """Primeiro elemento encontrado entre os XPaths (em ordem). Devolve (elemento, índice)."""
+    for i, xpath in enumerate(xpaths):
+        elementos = driver.find_elements(By.XPATH, xpath)
+        if elementos:
+            return elementos[0], i
+    return None, None
+
+
+def _ler_pagina_fapesc(driver, url):
+    """Lê uma página de edital da FAPESC. Devolve (dados, avisos).
+    Levanta ValueError com a explicação se faltar algo essencial."""
+    avisos = []
+    driver.get(url)
+
+    # título
+    h1, _ = _primeiro(driver, ["//h1"])
+    titulo = h1.text.strip() if h1 is not None else ""
+    if not titulo:
+        meta = driver.find_elements(By.XPATH, "//meta[@property='og:title']")
+        titulo = (meta[0].get_attribute("content") if meta else driver.title or "").split(" – ")[0].strip()
+        if titulo:
+            avisos.append("título lido do cabeçalho da página (sem <h1>)")
+    if not titulo:
+        raise ValueError("título do edital não encontrado")
+
+    # prazos: <p> com "Prazo" (padrão do site) ou qualquer texto com "prazo"
+    elemento, alternativa = _primeiro(driver, [
+        "//p[contains(text(), 'Prazo')]",
+        f"//*[contains({_MINUSC.format('text()')}, 'prazo') and not(self::script) and not(self::style)]",
+    ])
+    datas = _RE_DATA.findall(elemento.text) if elemento is not None else []
+    if alternativa == 1 and datas:
+        avisos.append("prazo lido por seletor alternativo")
+    prazo_inicial, prazo_final = ("--", "--")
+    if len(datas) == 1:
+        prazo_final = datas[0]
+    elif len(datas) >= 2:
+        prazo_inicial, prazo_final = datas[0], datas[1]
+
+    # PDF do edital: botão "EDITAL COMPLETO" ou o primeiro PDF com "edital" no texto
+    links_pdf = driver.find_elements(By.XPATH, "//a[contains(@href, '.pdf') or contains(@href, '.PDF')]")
+    pdf, alternativa = _primeiro(driver, [
+        f"//a[contains({_MINUSC.format('.')}, 'edital completo')]",
+    ])
+    link_edital = pdf.get_attribute("href") if pdf is not None else None
+    if not link_edital:
+        candidatos = [
+            a.get_attribute("href") for a in links_pdf
+            if "edital" in (a.text or "").lower() and not _RE_ERRATA.search(a.text or "")
+        ]
+        link_edital = candidatos[0] if candidatos else None
+        if link_edital:
+            avisos.append("PDF localizado por seletor alternativo (botão 'EDITAL COMPLETO' não encontrado)")
+    if not link_edital:
+        raise ValueError("link do PDF do edital não encontrado")
+
+    # erratas/retificações publicadas na página
+    erratas = []
+    for a in links_pdf:
+        texto, href = (a.text or "").strip(), a.get_attribute("href")
+        if href and href != link_edital and _RE_ERRATA.search(texto):
+            erratas.append({"titulo": texto, "link": href})
+
+    codigo = re.search(r"\d{1,3}/\d{3,4}", titulo)
+    return {
+        "titulo": titulo,
+        "organizacao": "FAPESC",
+        "prazo_inicial": prazo_inicial,
+        "prazo_final": prazo_final,
+        "pagina_link": url,
+        "edital_link": link_edital,
+        "codigo": codigo.group(0) if codigo else None,
+        "erratas": erratas,
+    }, avisos
+
+
+def scrapingFAPESC(editaisCadastrados=None):
+    """Coleta os editais abertos da FAPESC.
+
+    Não decide o que é novo (isso é feito pelo pipeline, com o banco): devolve tudo
+    o que está aberto, com um relatório do que não pôde ser lido, para o pipeline
+    alertar o gerente se o site mudar.
+
+    Devolve {"fonte", "editais", "paginas", "vencidos", "falhas", "avisos"}.
+    Levanta ColetaFalhou se nem a listagem puder ser aberta.
+    """
+    print("\n--------------------\nConexão: Site FAPESC\n--------------------\n")
+    relatorio = {"fonte": "FAPESC", "editais": [], "paginas": 0, "vencidos": 0, "falhas": [], "avisos": []}
+    driver = None
     try:
-        print(" \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n")
-        print("\n--------------------\nConexão: Site FAPESC\n--------------------\n")
+        try:
+            driver = conectarWebDriver()
+            driver.set_page_load_timeout(60)
+            driver.implicitly_wait(5)
+            driver.get(URL_FAPESC)
+        except WebDriverException as e:
+            raise ColetaFalhou(f"Não foi possível abrir {URL_FAPESC}: {e.msg or e}") from e
 
-        print("Carregando...")
+        links = driver.find_elements(By.XPATH, f"//a[contains({_MINUSC.format('text()')}, 'edital')]")
+        urls = []
+        for link in links:
+            href = link.get_attribute("href")
+            if href and "fapesc.sc.gov.br" in href and not href.lower().endswith(".pdf") and href not in urls:
+                urls.append(href)
+        relatorio["paginas"] = len(urls)
 
-        resultadosFAPESC = []
-        erratasFAPESC = []
-
-        driver = conectarWebDriver()
-        # conecta ao site
-        driver.get("https://fapesc.sc.gov.br/chamadas-abertas/")
-        driver.implicitly_wait(10)
-
-        # encontra todos os editais cadastrados
-        links = driver.find_elements(
-            By.XPATH, "//a[contains(translate(text(), 'EDITAL', 'edital'), 'edital')]")
-        urls = [link.get_attribute("href")
-                for link in links if link.get_attribute("href")]
-
-        # acessa cada edital para coletar dados
         for i, url in enumerate(urls, start=1):
             print(f"\n | [{i}/{len(urls)}] Acessando edital [{url[:60]}]...")
-
-            pularURL = False
-
             try:
-                driver.get(url)
-                driver.implicitly_wait(10)
+                dados, avisos = _ler_pagina_fapesc(driver, url)
+            except (ValueError, WebDriverException) as e:
+                motivo = str(e) if isinstance(e, ValueError) else (e.msg or str(e))
+                print(f"Erro ao ler a página: {motivo}")
+                relatorio["falhas"].append({"pagina": url, "erro": motivo})
+                continue
+            relatorio["avisos"] += [f"{url}: {a}" for a in avisos]
 
-                try:
-                    # coleta prazos (início e fim)
-                    prazos = driver.find_element(
-                        By.XPATH, "//p[contains(text(), 'Prazo')]").text
-
-                    # trata dados
-                    padrao = r'\b\d{2}/\d{2}/\d{4}\b'
-                    datas = re.findall(padrao, prazos)
-
-                    i = 0
-
-                    # caso não tiver data de início, preenche como dado faltante ("--")
-                    if len(datas) < 2:
-                        prazoInicial = "--"
-                        prazoFinal = datas[i]
-                    else:
-                        while i < 2:
-                            if i == 0:
-                                prazoInicial = datas[i]
-                            elif i == 1:
-                                prazoFinal = datas[i]
-                            i += 1
-
-                except Exception as e:
-                    prazoInicial = "--"
-                    prazoFinal = "--"
-
-                if prazoFinal != "--":
-                    if datetime.strptime(prazoFinal, "%d/%m/%Y").date() < date.today():
-                        print(" Edital vencido! Avançando...")
-                        continue
-
-                # coleta pdf
-                linkEdital = driver.find_element(
-                    By.XPATH, "//a[contains(., 'EDITAL COMPLETO')]").get_attribute("href")
-
-                # coleta titulo
-                titulo = driver.find_element(By.TAG_NAME, "h1").text
-
-                # acha código do edital no título (ex: 01/2023)
-                codigoSearch = re.search(r'\d{1,3}/\d{3,4}', titulo)
-                codigo = codigoSearch.group(0) if codigoSearch else None
-
-                for edital in editaisCadastrados:
-                    # busca duplicatas
-                    if edital["editalLink"] == linkEdital and edital["titulo"].casefold() == titulo.casefold():
-                        print(f"Edital já cadastrado! Avançando...")
-                        pularURL = True
-                        break
-                    # busca erratas
-                    elif edital["editalLink"] != linkEdital and edital["titulo"] == titulo:
-                        print(f"Errata encontrada! Anotando...")
-                        errata = {
-                            "link": linkEdital,
-                            "titulo": titulo,
-                            "linha": edital['linha']
-                        }
-                        erratasFAPESC.append(errata)
-                        continue
-
-                if pularURL == True:
-                    continue
-
-                organizacao = "FAPESC"
-
-                resultado = {
-                    "titulo": titulo,
-                    "organizacao": organizacao,
-                    "prazo_inicial": prazoInicial,
-                    "prazo_final": prazoFinal,
-                    "pagina_link": url,
-                    "edital_link": linkEdital,
-                    "codigo": codigo
-                }
-
-                print("Edital encontrado com sucesso!")
-                # acrescenta à lista para adição na planilha
-                resultadosFAPESC.append(resultado)
-
-            except Exception as e:
-                print(f"Erro ao acessar edital: {e}")
+            if dados["prazo_final"] != "--" and datetime.strptime(dados["prazo_final"], "%d/%m/%Y").date() < date.today():
+                print(" Edital vencido! Avançando...")
+                relatorio["vencidos"] += 1
                 continue
 
-        print("\nColeta de editais FAPESC concluída com sucesso!")
-        return resultadosFAPESC, erratasFAPESC
+            print("Edital lido com sucesso!")
+            relatorio["editais"].append(dados)
 
-    except WebDriverException as e:
-        print(f"Erro ao acessar site da FAPESC: {e}")
-
+        print("\nColeta de editais FAPESC concluída!")
+        return relatorio
     finally:
-        driver.quit()
+        if driver is not None:
+            driver.quit()
 
 # site finep
 
 
 def scrapingFINEP(editaisCadastrados):
+    driver = None
     try:
         print(" \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n")
         print("\n-------------------\nConexão: Site FINEP\n-------------------\n")
@@ -295,11 +320,15 @@ def scrapingFINEP(editaisCadastrados):
 
     except WebDriverException as e:
         print("Erro ao acessar site FINEP.")
-        driver.quit()
         return [], []
+
+    finally:
+        if driver is not None:
+            driver.quit()
 
 
 def scrapingCNPQ(editaisCadastrados):
+    driver = None
     try:
         print(" \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n")
         print("\n-------------------\nConexão: Site CNPQ\n-------------------\n")
@@ -402,11 +431,15 @@ def scrapingCNPQ(editaisCadastrados):
 
     except WebDriverException as e:
         print("Erro ao acessar site CNPQ.")
-        driver.quit()
         return [], []
+
+    finally:
+        if driver is not None:
+            driver.quit()
 
 
 def scrapingCAPES(editaisCadastrados):
+    driver = None
     try:
         print(" \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n")
         print("\n-------------------\nConexão: Site CAPES\n-------------------\n")
@@ -519,6 +552,9 @@ def scrapingCAPES(editaisCadastrados):
         return resultadosCAPES, erratasCAPES
 
     except WebDriverException as e:
-        print("Erro ao acessar site FINEP.")
-        driver.quit()
+        print("Erro ao acessar site CAPES.")
         return [], []
+
+    finally:
+        if driver is not None:
+            driver.quit()

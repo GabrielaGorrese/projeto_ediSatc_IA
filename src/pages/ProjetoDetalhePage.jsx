@@ -1,7 +1,7 @@
 import { avisar } from "../components/Avisos.jsx";
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
-import { apiFetch, API_URL } from "../api/client.js";
+import { apiFetch, API_URL, baixarArquivo, usuarioAtual } from "../api/client.js";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
@@ -10,7 +10,7 @@ import { CheckCircleIcon, ArchiveBoxIcon } from "@heroicons/react/24/outline";
 import useTitulo from "../hooks/useTitulo.js";
 import Secao, { CabecalhoPagina, BOTAO } from "../components/Secao.jsx";
 import IdentificacaoEdital from "../components/IdentificacaoEdital.jsx";
-import { CategoriaTag } from "../components/EditalCard.jsx";
+import CategoriaTag from "../components/CategoriaTag.jsx";
 import { EsqueletoPagina } from "../components/Esqueleto.jsx";
 import PerguntaModal from "../components/PerguntaModal.jsx";
 import MotivoModal from "../components/MotivoModal.jsx";
@@ -19,13 +19,8 @@ import SecaoHistorico from "../components/SecaoHistorico.jsx";
 import PrazoAvaliacao from "../components/PrazoAvaliacao.jsx";
 import { SeloStatusProjeto } from "../components/Selo.jsx";
 import { labelRepasse, labelOds } from "../constants/projeto.js";
+import { formatarTamanho } from "../utils/formato.js";
 
-function formatarTamanho(bytes) {
-  if (bytes == null) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 // Bloco "rótulo + valor" usado no resumo do projeto.
 function Info({ Icone, rotulo, children }) {
@@ -52,25 +47,21 @@ export default function ProjetoDetalhePage() {
   const navigate = useNavigate();
 
   const { id } = useParams();
-  const usuarioLocal = JSON.parse(localStorage.getItem("usuario") || "{}");
+  const usuarioLocal = usuarioAtual();
 
   const [processando, setProcessando] = useState(false);
 
   const [projeto, setProjeto] = useState(null);
   const [edital, setEdital] = useState(null);
-  const [nomeUsuario, setNomeUsuario] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
 
   const location = useLocation();
 
-  const [codigoEdital, setCodigoEdital] = useState("");
-  const [tituloEdital, setTituloEdital] = useState("");
   const [membros, setMembros] = useState([]);
   const [arquivos, setArquivos] = useState([]);
 
   const [modalEdicaoAberto, setModalEdicaoAberto] = useState(false);
-  const [modal, setModal] = useState(null);
 
   const [modalExclusaoAberto, setModalExclusaoAberto] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
@@ -79,14 +70,16 @@ export default function ProjetoDetalhePage() {
   const [carregandoHistorico, setCarregandoHistorico] = useState(true);
 
   const usuario = useMemo(
-    () => JSON.parse(localStorage.getItem("usuario") || "{}"),
+    () => usuarioAtual(),
     []
   );
 
   const isGerente = usuario?.cargo === "GERENTE";
 
   const ehCriadorDoProjeto = projeto?.solicitante_id === usuarioLocal.id;
-  const podeComentar = isGerente || membros.some((m) => m.usuario_id === usuarioLocal.id);
+  // a API decide (equipe, incluindo o solicitante, e gerentes); o resto é fallback
+  const podeComentar =
+    projeto?.pode_comentar ?? (isGerente || ehCriadorDoProjeto || membros.some((m) => m.usuario_id === usuarioLocal.id));
   const podeResponder = ehCriadorDoProjeto || isGerente;
 
   useEffect(() => {
@@ -106,16 +99,13 @@ export default function ProjetoDetalhePage() {
 
   async function handleComentar(mensagem, arquivo) {
     const formData = new FormData();
-    formData.append("usuario_id", usuarioLocal.id);
     formData.append("mensagem", mensagem);
     if (arquivo) formData.append("arquivo", arquivo);
 
-    const resposta = await fetch(`${API_URL}/projetos/${id}/comentarios`, {
+    const novo = await apiFetch(`/projetos/${id}/comentarios`, {
       method: "POST",
       body: formData,
     });
-    if (!resposta.ok) throw new Error("Falha ao enviar comentário");
-    const novo = await resposta.json();
 
     setHistorico((prev) => [
       ...prev,
@@ -136,16 +126,13 @@ export default function ProjetoDetalhePage() {
 
   async function handleResponder(comentarioId, mensagem, arquivo) {
     const formData = new FormData();
-    formData.append("usuario_id", usuarioLocal.id);
     formData.append("mensagem", mensagem);
     if (arquivo) formData.append("arquivo", arquivo);
 
-    const resposta = await fetch(`${API_URL}/projetos/${id}/comentarios/${comentarioId}/resposta`, {
+    const nova = await apiFetch(`/projetos/${id}/comentarios/${comentarioId}/resposta`, {
       method: "POST",
       body: formData,
     });
-    if (!resposta.ok) throw new Error("Falha ao enviar resposta");
-    const nova = await resposta.json();
 
     setHistorico((prev) => [
       ...prev,
@@ -166,7 +153,7 @@ export default function ProjetoDetalhePage() {
   }
 
   async function handleExcluirItemHistorico(itemId) {
-    await apiFetch(`/projetos/${id}/historico/${itemId}?usuario_id=${usuarioLocal.id}`, {
+    await apiFetch(`/projetos/${id}/historico/${itemId}`, {
       method: "DELETE",
     });
     setHistorico((prev) =>
@@ -192,7 +179,7 @@ export default function ProjetoDetalhePage() {
       await apiFetch(`/projetos/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "aprovado", usuario_id: usuarioLocal.id }),
+        body: JSON.stringify({ status: "aprovado" }),
       });
       setProjeto((prev) => ({ ...prev, status: "aprovado" }));
       avisar("Projeto aprovado.");
@@ -214,7 +201,7 @@ export default function ProjetoDetalhePage() {
       await apiFetch(`/projetos/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "arquivado", motivo_arquivamento: motivo, usuario_id: usuarioLocal.id }),
+        body: JSON.stringify({ status: "arquivado", motivo_arquivamento: motivo }),
       });
       setProjeto((prev) => ({ ...prev, status: "arquivado" }));
       avisar("Projeto arquivado.");
@@ -231,7 +218,7 @@ export default function ProjetoDetalhePage() {
     setExcluindo(true);
     try {
       await apiFetch(`/projetos/${id}`, { method: "DELETE" });
-      navigate("/projetos-pendentes", { state: { projetoExcluido: true } });
+      navigate("/projetos", { state: { projetoExcluido: true } });
     } catch (err) {
       console.error("Erro ao excluir projeto:", err);
       avisar("Não foi possível excluir o projeto. Tente novamente.", "erro");
@@ -247,18 +234,15 @@ export default function ProjetoDetalhePage() {
       try {
         const dadosProjeto = await apiFetch(`/projetos/${id}`);
         setProjeto(dadosProjeto);
-        setNomeUsuario(dadosProjeto.nome_usuario || "—");
 
         if (dadosProjeto.edital_id) {
           const edital = await apiFetch(`/editais/${dadosProjeto.edital_id}`);
           setEdital(edital);
-          setTituloEdital(edital?.titulo || "—");
-          setCodigoEdital(edital?.codigo || "—");
         }
 
         const [membrosData, arquivosData] = await Promise.all([
           apiFetch(`/projetos/${id}/membros`),
-          apiFetch(`/projetos/${id}/arquivos`),
+          dadosProjeto.pode_ver_anexos ? apiFetch(`/projetos/${id}/arquivos`) : Promise.resolve([]),
         ]);
         setMembros(membrosData || []);
         setArquivos(arquivosData || []);
@@ -275,12 +259,14 @@ export default function ProjetoDetalhePage() {
 
   useTitulo(projeto?.nome || "Projeto");
   const podeDecidir = isGerente && projeto && projeto.status !== "arquivado";
+  const podeEditar = Boolean(projeto?.pode_editar);
+  const podeVerAnexos = Boolean(projeto?.pode_ver_anexos);
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
       <SideBar className="h-full flex-shrink-0" />
       <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 pt-6 pb-6 sm:px-8 has-[.rodape-fixo]:pb-0">
-        <Header modo="voltar" voltarPara="/projetos-pendentes" />
+        <Header modo="voltar" voltarPara="/projetos" />
 
         {carregando ? (
           <EsqueletoPagina secoes={4} />
@@ -295,16 +281,18 @@ export default function ProjetoDetalhePage() {
             <CabecalhoPagina
               titulo={projeto.nome}
               acoes={
-                <>
-                  <button type="button" onClick={() => navigate(`/projetos/${id}/editar`)} className={BOTAO.neutro}>
-                    <PencilSquareIcon className="h-4 w-4" />
-                    Editar
-                  </button>
-                  <button type="button" onClick={() => setModalExclusaoAberto(true)} className={BOTAO.perigo}>
-                    <TrashIcon className="h-4 w-4" />
-                    Excluir
-                  </button>
-                </>
+                podeEditar && (
+                  <>
+                    <button type="button" onClick={() => navigate(`/projetos/${id}/editar`)} className={BOTAO.neutro}>
+                      <PencilSquareIcon className="h-4 w-4" />
+                      Editar
+                    </button>
+                    <button type="button" onClick={() => setModalExclusaoAberto(true)} className={BOTAO.perigo}>
+                      <TrashIcon className="h-4 w-4" />
+                      Excluir
+                    </button>
+                  </>
+                )
               }
             >
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -395,6 +383,7 @@ export default function ProjetoDetalhePage() {
                             <UserIcon className="hidden h-3.5 w-3.5 text-icone" />
                           </span>
                           <span className="flex-1 truncate">{m.nome}</span>
+                          {m.eh_solicitante && <span className="text-xs text-gray-500">Solicitante</span>}
                           <ChevronRightIcon className="h-4 w-4 text-icone" />
                         </Link>
                       </li>
@@ -404,22 +393,27 @@ export default function ProjetoDetalhePage() {
               </Secao>
 
               <Secao titulo="Arquivos">
-                {arquivos.length === 0 ? (
+                {!podeVerAnexos ? (
+                  <p className="text-sm text-gray-500">Os arquivos ficam disponíveis só para a equipe do projeto e os gerentes.</p>
+                ) : arquivos.length === 0 ? (
                   <p className="text-sm text-gray-500">Nenhum arquivo enviado.</p>
                 ) : (
                   <ul className="space-y-2">
                     {arquivos.map((a) => (
                       <li key={a.id}>
-                        <a
-                          href={`${API_URL}/projetos/${id}/arquivos/${a.id}/download`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2 text-sm text-texto transition hover:border-primaria"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            baixarArquivo(`/projetos/${id}/arquivos/${a.id}/download`, a.nome_arquivo).catch((err) =>
+                              avisar(err.message || "Não foi possível baixar o arquivo.", "erro")
+                            )
+                          }
+                          className="flex w-full items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2 text-left text-sm text-texto transition hover:border-primaria"
                         >
                           <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
                           <span className="flex-1 truncate">{a.nome_arquivo}</span>
                           <span className="shrink-0 text-xs text-gray-500">{formatarTamanho(a.tamanho_bytes)}</span>
-                        </a>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -435,6 +429,7 @@ export default function ProjetoDetalhePage() {
               isGerente={isGerente}
               usuarioLogadoId={usuarioLocal.id}
               projetoId={id}
+              podeBaixarAnexos={podeVerAnexos}
               autorProjetoId={projeto?.solicitante_id}
               onComentar={handleComentar}
               onResponder={handleResponder}

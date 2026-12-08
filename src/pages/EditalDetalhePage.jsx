@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
-import { apiFetch, API_URL } from "../api/client.js";
+import { apiFetch, API_URL, baixarArquivo, usuarioAtual } from "../api/client.js";
+import { avisar } from "../components/Avisos.jsx";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
 import useTitulo from "../hooks/useTitulo.js";
-import { AvisoPrazoSubmissao, CategoriaTag } from "../components/EditalCard.jsx";
+import AvisoPrazoSubmissao from "../components/AvisoPrazoSubmissao.jsx";
+import CategoriaTag from "../components/CategoriaTag.jsx";
 import Secao, { CabecalhoPagina, BOTAO } from "../components/Secao.jsx";
 import Selo, { SeloStatusProjeto } from "../components/Selo.jsx";
 import { EsqueletoPagina, EsqueletoLista } from "../components/Esqueleto.jsx";
@@ -53,7 +55,7 @@ function parsePrazos(resumo) {
 
 export default function EditalDetalhePage() {
   const { id } = useParams();
-  const isGerente = useMemo(() => JSON.parse(localStorage.getItem("usuario") || "{}").cargo === "GERENTE", []);
+  const isGerente = useMemo(() => usuarioAtual().cargo === "GERENTE", []);
   const [edital, setEdital] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
@@ -64,8 +66,7 @@ export default function EditalDetalhePage() {
 
   useEffect(() => {
     // conta a visualização para os indicadores de engajamento do dashboard
-    const usuarioId = JSON.parse(localStorage.getItem("usuario") || "{}").id;
-    apiFetch(`/editais/${id}${usuarioId ? `?usuario_id=${usuarioId}&visualizacao=true` : ""}`)
+    apiFetch(`/editais/${id}?visualizacao=true`)
       .then(setEdital)
       .catch((err) => setErro(err.message))
       .finally(() => setCarregando(false));
@@ -228,21 +229,45 @@ export default function EditalDetalhePage() {
               </Secao>
             )}
 
-            {arquivos.length > 0 && (
-              <Secao titulo="Arquivos complementares" descricao="Anexados pelos gerentes durante a triagem.">
+            {edital.erratas?.length > 0 && (
+              <Secao titulo="Retificações" descricao="Alterações publicadas pela agência depois do edital.">
                 <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {arquivos.map((a) => (
-                    <li key={a.id}>
+                  {edital.erratas.map((e) => (
+                    <li key={e.id}>
                       <a
-                        href={`${API_URL}/editais/${id}/arquivos/${a.id}/download`}
+                        href={e.link}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2 text-sm text-texto hover:border-primaria"
                       >
                         <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
+                        <span className="min-w-0 flex-1 truncate font-semibold">{e.titulo}</span>
+                        <ArrowTopRightOnSquareIcon className="h-4 w-4 text-icone" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </Secao>
+            )}
+
+            {arquivos.length > 0 && (
+              <Secao titulo="Arquivos complementares" descricao="Anexados pelos gerentes durante a triagem.">
+                <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {arquivos.map((a) => (
+                    <li key={a.id}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          baixarArquivo(`/editais/${id}/arquivos/${a.id}/download`, a.nome_arquivo).catch((err) =>
+                            avisar(err.message || "Não foi possível baixar o arquivo.", "erro")
+                          )
+                        }
+                        className="flex w-full items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2 text-left text-sm text-texto hover:border-primaria"
+                      >
+                        <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
                         <span className="min-w-0 flex-1 truncate font-semibold">{a.nome_arquivo}</span>
                         <ChevronRightIcon className="h-4 w-4 text-icone" />
-                      </a>
+                      </button>
                     </li>
                   ))}
                 </ul>

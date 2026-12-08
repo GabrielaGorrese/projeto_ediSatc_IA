@@ -1,4 +1,4 @@
-import { parseData, prazoSubmissao } from "./EditalCard.jsx";
+import { parseData, prazoSubmissao } from "../utils/datas.js";
 
 // Barra cinza de filtros/ordenação usada nas listas de editais.
 

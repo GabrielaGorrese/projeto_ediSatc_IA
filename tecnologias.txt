@@ -79,16 +79,19 @@ PyPDF2
   Por que : Extrai o texto do PDF do edital para mandar para a IA.
   Onde    : backend/resumo/resumoGemini.py
 
-google-generativeai (Google Gemini)
-  O que e : SDK do modelo generativo do Google.
+google-genai (Google Gemini)
+  O que e : SDK oficial atual do Google para o Gemini (substitui o antigo
+            google-generativeai, descontinuado).
   Por que : Tecnica de IA principal: resume e classifica o edital em JSON
-            estruturado.
-  Onde    : backend/resumo/resumoGemini.py
+            estruturado. Tambem le PDFs escaneados (so imagem) e repete
+            sozinho chamadas que falham por limite de uso/instabilidade.
+  Onde    : backend/resumo/resumoGemini.py (IA_PROVEDOR=gemini)
 
 Ollama (opcional)
   O que e : Roda modelos de IA localmente.
-  Por que : Alternativa offline ao Gemini, sem custo de API.
-  Onde    : funcao analisar_edital_pdf_ollama em backend/resumo/resumoGemini.py
+  Por que : Alternativa offline ao Gemini, sem custo de API. Usa o mesmo
+            prompt e o mesmo formato de resposta do Gemini.
+  Onde    : backend/resumo/resumoGemini.py (IA_PROVEDOR=ollama, OLLAMA_URL)
 
 requests
   O que e : Biblioteca de requisicoes HTTP.
@@ -108,12 +111,17 @@ DADOS E SEGURANCA
 PostgreSQL
   O que e : Banco de dados relacional.
   Por que : Armazena editais, resumos e usuarios.
-  Onde    : backend/banco/schema.sql
+  Onde    : backend/banco/migracoes/ (migrações versionadas, aplicadas por backend/banco/migrar.py)
 
 psycopg
   O que e : Driver Python <-> PostgreSQL.
   Por que : Conecta e executa as queries no banco.
   Onde    : backend/banco/conexao.py, backend/banco/repositorio.py
+
+psycopg-pool
+  O que e : Pool de conexoes do psycopg.
+  Por que : A API reaproveita conexoes em vez de abrir uma por requisicao.
+  Onde    : backend/banco/conexao.py
 
 hashlib + secrets
   O que e : Modulos nativos de criptografia do Python.
@@ -144,9 +152,10 @@ FLUXO RESUMIDO COM AS TECNOLOGIAS
 
 Selenium le o site FAPESC
   -> requests baixa o PDF
-  -> PyPDF2 extrai o texto
+  -> PyPDF2 extrai o texto (PDF escaneado: o Gemini le o documento)
   -> Gemini resume em JSON
-  -> psycopg salva no PostgreSQL
+  -> psycopg salva no PostgreSQL, em triagem (resumos com falha e
+     retificacoes ficam registrados; cada busca fica em pipeline_execucoes)
   -> FastAPI (Uvicorn) entrega via API
   -> React (fetch) mostra na tela
 

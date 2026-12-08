@@ -2,7 +2,7 @@ import { EsqueletoPagina } from "../components/Esqueleto.jsx";
 import useTitulo from "../hooks/useTitulo.js";
 import { avisar } from "../components/Avisos.jsx";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { apiFetch, API_URL } from "../api/client.js";
+import { apiFetch, API_URL, usuarioAtual } from "../api/client.js";
 import { Link, useParams } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
@@ -124,7 +124,7 @@ function AreasInteresse({ usuario, editavel, onSalvo }) {
     }
     setSalvando(true);
     try {
-      const res = await apiFetch(`/usuarios/${usuario.id}/areas?autor_id=${usuario.id}`, {
+      const res = await apiFetch(`/usuarios/${usuario.id}/areas`, {
         method: "PUT",
         body: JSON.stringify({ tag: selecao }),
       });
@@ -251,7 +251,7 @@ function AbaProjetos({ abaAtiva, setAbaAtiva, abas }) {
 export default function PerfilPage() {
   useTitulo("Perfil");
   const { id } = useParams();
-  const usuarioLocal = useMemo(() => JSON.parse(localStorage.getItem("usuario") || "{}"), []);
+  const usuarioLocal = useMemo(() => usuarioAtual(), []);
 
   const idAlvo = id ?? usuarioLocal.id;
   const ehProprioPerfil = String(idAlvo) === String(usuarioLocal.id);
@@ -306,19 +306,14 @@ export default function PerfilPage() {
 
     setEnviandoFoto(true);
     try {
-      const resposta = await fetch(`${API_URL}/usuarios/${usuario.id}/foto`, { method: "POST", body: formData });
-      if (!resposta.ok) {
-        const erro = await resposta.text();
-        throw new Error(`Falha no upload (${resposta.status}): ${erro}`);
-      }
-      const dados = await resposta.json();
+      const dados = await apiFetch(`/usuarios/${usuario.id}/foto`, { method: "POST", body: formData });
       setErroFoto(false);
       setFotoVersion(Date.now());
       setUsuario((prev) => ({ ...prev, foto_perfil: dados.foto_perfil }));
       avisar("Foto de perfil atualizada!");
     } catch (err) {
       console.error("Erro ao atualizar foto de perfil:", err);
-      avisar("Não foi possível atualizar a foto. Tente novamente.", "erro");
+      avisar(err.message || "Não foi possível atualizar a foto. Tente novamente.", "erro");
     } finally {
       setEnviandoFoto(false);
       e.target.value = "";
@@ -328,7 +323,7 @@ export default function PerfilPage() {
   // mantém a sessão local (barra lateral, cabeçalho etc.) em dia com o perfil
   function atualizarSessao(campos) {
     if (!ehProprioPerfil) return;
-    const sessao = JSON.parse(localStorage.getItem("usuario") || "{}");
+    const sessao = usuarioAtual();
     localStorage.setItem("usuario", JSON.stringify({ ...sessao, ...campos }));
   }
 

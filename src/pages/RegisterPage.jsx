@@ -2,6 +2,7 @@ import useTitulo from "../hooks/useTitulo.js";
 import { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UserIcon, CameraIcon } from "@heroicons/react/24/solid";
+import { erroSenha, REGRA_SENHA } from "../constants/senha.js";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #1B4D3B 0%, #143A2D 100%)";
@@ -15,6 +16,7 @@ export default function RegisterPage() {
   const [form, setForm] = useState({ nome: "", email: "", senha: "" });
   const [foto, setFoto] = useState(null);
   const [previewFoto, setPreviewFoto] = useState(null);
+  const [erro, setErro] = useState("");
   const inputFotoRef = useRef(null);
 
   function update(campo) {
@@ -30,6 +32,12 @@ export default function RegisterPage() {
 
   function handleSubmit(e) {
     e.preventDefault();
+    const problema = erroSenha(form.senha);
+    if (problema) {
+      setErro(problema);
+      return;
+    }
+    setErro("");
     sessionStorage.setItem("cadastro", JSON.stringify(form));
     navigate("/areas-interesse", { state: { foto } });
   }
@@ -123,9 +131,14 @@ export default function RegisterPage() {
                   onChange={update("senha")}
                   placeholder="Digite sua senha"
                   required
+                  minLength={8}
+                  maxLength={128}
                   className={inputClass}
                 />
+                <p className="mt-1 text-xs text-gray-500">{REGRA_SENHA}</p>
               </div>
+
+              {erro && <p className="text-sm text-red-600 font-medium">{erro}</p>}
 
               <div className="flex justify-end pt-2">
                 <button

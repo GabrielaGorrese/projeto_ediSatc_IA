@@ -1,7 +1,7 @@
 import useTitulo from "../hooks/useTitulo.js";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { apiFetch, API_URL } from "../api/client.js";
+import { apiFetch } from "../api/client.js";
 
 const BG_GRADIENT =
   "linear-gradient(180deg, #1B4D3B 0%, #143A2D 100%)";
@@ -59,14 +59,22 @@ export default function AreasInteressePage() {
       if (foto) {
         const formData = new FormData();
         formData.append("foto", foto);
-        const res = await fetch(`${API_URL}/usuarios/${usuarioCriado.id}/foto`, {
-          method: "POST",
-          body: formData,
-        });
-        if (!res.ok) {
-          throw new Error("Falha ao enviar foto de perfil.");
+        // a conta já existe: se a foto falhar, a pessoa pode trocá-la depois no perfil
+        try {
+          await apiFetch(`/usuarios/${usuarioCriado.id}/foto`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${usuarioCriado.token}` },
+            body: formData,
+          });
+        } catch (err) {
+          console.error("Foto de perfil não enviada:", err);
         }
       }
+      // o cadastro termina na tela de login: a sessão aberta para a foto é encerrada
+      await apiFetch("/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${usuarioCriado.token}` },
+      }).catch(() => {});
 
       sessionStorage.removeItem("cadastro");
       navigate("/");

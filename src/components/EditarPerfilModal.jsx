@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { apiFetch } from "../api/client.js";
 import { BOTAO } from "./Secao.jsx";
+import { erroSenha } from "../constants/senha.js";
 
 const CAMPO =
   "mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-texto outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30";
@@ -59,14 +60,15 @@ export default function EditarPerfilModal({ aberto, usuario, aoFechar, aoSalvar 
     setErro("");
     if (!nome.trim()) return setErro("Informe o seu nome.");
     if (trocarSenha) {
-      if (novaSenha.length < 6) return setErro("A nova senha precisa ter pelo menos 6 caracteres.");
+      const problema = erroSenha(novaSenha);
+      if (problema) return setErro(problema);
       if (novaSenha !== confirmacao) return setErro("A confirmação não confere com a nova senha.");
     }
     if (pedeSenhaAtual && !senhaAtual) return setErro("Digite a sua senha atual para confirmar.");
 
     setSalvando(true);
     try {
-      const atualizado = await apiFetch(`/usuarios/${usuario.id}?autor_id=${usuario.id}`, {
+      const atualizado = await apiFetch(`/usuarios/${usuario.id}`, {
         method: "PUT",
         body: JSON.stringify({
           nome: nome.trim(),

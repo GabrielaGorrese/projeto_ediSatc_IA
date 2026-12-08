@@ -2,7 +2,8 @@ import { EsqueletoCards } from "../components/Esqueleto.jsx";
 import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api/client.js";
-import EditalCard, { statusEdital, prazoSubmissao } from "../components/EditalCard.jsx";
+import EditalCard from "../components/EditalCard.jsx";
+import { statusEdital, prazoSubmissao } from "../utils/datas.js";
 import BarraFiltros, { BotaoOrdenar, proximaOrdem, ordenarEditais } from "../components/BarraFiltros.jsx";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
@@ -33,7 +34,6 @@ export default function Editais() {
 
   const [ordemPrazo, setOrdemPrazo] = useState(null);
   const [ordemOrg, setOrdemOrg] = useState(null);
-  const [filtroStatus, setFiltroStatus] = useState(null);
 
   const [busca, setBusca] = useState("");
 
@@ -73,17 +73,9 @@ export default function Editais() {
     setPagina(1);
   }
 
-  function ciclarStatus() {
-    setFiltroStatus((s) =>
-      s === null ? "A vencer" : s === "A vencer" ? "Vencido" : null
-    );
-    setPagina(1);
-  }
-
   function limparFiltros() {
     setOrdemPrazo(null);
     setOrdemOrg(null);
-    setFiltroStatus(null);
     setPagina(1);
   }
 
@@ -105,12 +97,9 @@ export default function Editais() {
       lista = lista.filter((e) => e.titulo?.toLowerCase().includes(termo));
     }
 
-    if (filtroStatus) {
-      lista = lista.filter((e) => statusEdital(prazoSubmissao(e)) === filtroStatus);
-    }
 
     return ordenarEditais(lista, { ordemPrazo, ordemOrg });
-  }, [editais, modo, busca, ordemPrazo, ordemOrg, filtroStatus]);
+  }, [editais, modo, busca, ordemPrazo, ordemOrg]);
 
   const contagem = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -132,7 +121,7 @@ export default function Editais() {
     pagina * POR_PAGINA
   );
 
-  const temFiltro = ordemPrazo || ordemOrg || filtroStatus;
+  const temFiltro = ordemPrazo || ordemOrg;
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
@@ -187,12 +176,6 @@ export default function Editais() {
           >
             Organização
           </BotaoOrdenar>
-
-          {/*
-          <FiltroBotao icon={<SortIcon />} ativo={!!filtroStatus} onClick={ciclarStatus}>
-            {filtroStatus ?? "Status"}
-          </FiltroBotao>
-          */}
         </BarraFiltros>
 
         {carregando ? (

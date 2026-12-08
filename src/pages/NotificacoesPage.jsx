@@ -4,9 +4,8 @@ import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import SideBar from "../components/SideBar.jsx";
 import Header from "../components/Header.jsx";
-import { apiFetch } from "../api/client.js";
-import { BellIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/solid";
-import { EnvelopeIcon } from "@heroicons/react/24/outline";
+import { apiFetch, usuarioAtual } from "../api/client.js";
+import { BellIcon, CheckCircleIcon } from "@heroicons/react/24/solid";
 
 export default function NotificacoesPage() {
   useTitulo("Notificações");
@@ -26,7 +25,7 @@ export default function NotificacoesPage() {
     }
 
     const usuario = useMemo(
-        () => JSON.parse(localStorage.getItem("usuario") || "{}"),
+        () => usuarioAtual(),
         []
     );
 
@@ -95,7 +94,7 @@ export default function NotificacoesPage() {
         }, 300);
 
         try {
-            await apiFetch(`/notificacoes/${notif.id}/lida?usuario_id=${usuario.id}`, {
+            await apiFetch(`/notificacoes/${notif.id}/lida`, {
                 method: "PATCH",
             });
         } catch (err) {
