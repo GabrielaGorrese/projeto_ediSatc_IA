@@ -122,8 +122,10 @@ Coleta FAPESC / FINEP (Selenium)
 
 O fluxo completo (coleta → resumo → gravação) é orquestrado por
 [`backend/pipeline.py`](backend/pipeline.py). Ele pode ser executado diretamente
-pelo terminal ou disparado pela interface através do botão **"Buscar novos
-editais"**.
+pelo terminal, disparado pela interface através do botão **"Buscar novos
+editais"** ou rodar sozinho: a API faz uma **busca automática por dia** em todas
+as fontes, às 14:00 (`BUSCA_AUTOMATICA_HORARIO`). A tela de triagem mostra quando
+será a próxima.
 
 > **Nota:** o pipeline coleta editais da **FAPESC** e da **FINEP** (a lista de
 > fontes vem de `pipeline.FONTES` e é a mesma que aparece no seletor da tela de
@@ -272,6 +274,11 @@ GEMINI_MODELO=gemini-2.5-flash
 # Opcional: limita quantos editais a IA resume por execução (0 = sem limite).
 # Os que sobrarem entram na próxima busca.
 LIMITE_EDITAIS=0
+
+# Opcional: horário (de Brasília) da busca automática diária em todas as fontes.
+# Se a API estiver desligada nesse horário, a busca roda quando ela subir, no
+# mesmo dia. Vazio ou "desligada" desativa a busca automática.
+BUSCA_AUTOMATICA_HORARIO=14:00
 
 # Opcional: qual IA resume os editais (gemini ou ollama) e o tamanho máximo
 # do texto enviado ao Gemini, em caracteres

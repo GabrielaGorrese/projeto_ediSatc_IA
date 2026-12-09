@@ -243,7 +243,10 @@ def _finalizar(conn, execucao, status, mensagem, detalhes, usuario_id):
     destinatarios = [usuario_id] if usuario_id else (repositorio.ids_gerentes(conn) if status != "concluido" else [])
     if not destinatarios:
         return
-    titulo = "Busca de editais" if execucao["tipo"] == "busca" else "Nova tentativa de resumo"
+    titulo = (
+        ("Busca automática de editais" if execucao.get("automatica") else "Busca de editais")
+        if execucao["tipo"] == "busca" else "Nova tentativa de resumo"
+    )
     rotulo = {"concluido": "concluída", "alerta": "concluída com alertas", "falhou": "falhou"}.get(status, status)
     link = "/editais-triagem"
     if execucao.get("edital_id"):

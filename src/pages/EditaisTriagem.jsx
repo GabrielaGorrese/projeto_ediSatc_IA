@@ -60,6 +60,7 @@ function ListaTriagem({ usuarioId }) {
   const [iniciando, setIniciando] = useState(false);
   const [msgBusca, setMsgBusca] = useState("");
   const [ultimaBusca, setUltimaBusca] = useState(null);
+  const [proximaBusca, setProximaBusca] = useState(null);
   const [ordemPrazo, setOrdemPrazo] = useState(null);
   const [agencia, setAgencia] = useState("");
   const [erro, setErro] = useState("");
@@ -101,6 +102,7 @@ function ListaTriagem({ usuarioId }) {
           setFonte((f) => (st.fontes.includes(f) ? f : st.fontes[0]));
         }
         setUltimaBusca(st.ultima_busca);
+        setProximaBusca(st.proxima_busca_automatica);
         if (st.em_andamento) acompanhar(st.em_andamento);
       })
       .catch(() => {}); // sem o status, a página segue funcionando
@@ -180,6 +182,7 @@ function ListaTriagem({ usuarioId }) {
               <StatusBusca
                 execucao={executando ? execucao : null}
                 ultima={ultimaBusca}
+                proxima={proximaBusca}
                 erro={msgBusca}
               />
               <select
@@ -402,12 +405,25 @@ const COR_STATUS = { sucesso: "text-gray-500", marca: "text-gray-500", alerta: "
 
 // Situação da busca, em texto pequeno ao lado do seletor de agência:
 // em andamento, resultado da última ou erro ao iniciar.
-function StatusBusca({ execucao, ultima, erro }) {
+// "hoje às 14:00" / "amanhã às 14:00" / "10/12 às 14:00"
+function quandoProxima(iso) {
+  const data = new Date(iso);
+  const dia = (d) => d.toLocaleDateString("pt-BR");
+  const hoje = new Date();
+  const amanha = new Date(hoje.getTime() + 24 * 60 * 60 * 1000);
+  const hora = data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const quando = dia(data) === dia(hoje) ? "hoje" : dia(data) === dia(amanha) ? "amanhã" : data.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return `${quando} às ${hora}`;
+}
+
+function StatusBusca({ execucao, ultima, proxima, erro }) {
   if (erro) {
     return <p className="max-w-64 text-right text-[11px] leading-snug text-perigo">{erro}</p>;
   }
   if (execucao) {
-    const quem = execucao.iniciado_por_nome ? ` por ${execucao.iniciado_por_nome}` : "";
+    const quem = execucao.automatica
+      ? " automaticamente"
+      : execucao.iniciado_por_nome ? ` por ${execucao.iniciado_por_nome}` : "";
     return (
       <p
         role="status"
@@ -421,13 +437,24 @@ function StatusBusca({ execucao, ultima, erro }) {
       </p>
     );
   }
-  if (!ultima) return null;
+  if (!ultima && !proxima) return null;
   return (
     <p
-      className={`max-w-64 text-right text-[11px] leading-snug ${COR_STATUS[TOM_STATUS[ultima.status]] ?? "text-gray-500"}`}
+      className={`max-w-64 text-right text-[11px] leading-snug ${ultima ? COR_STATUS[TOM_STATUS[ultima.status]] ?? "text-gray-500" : "text-gray-500"}`}
     >
-      <span className="block font-semibold text-gray-600">Última busca em {horaDe(ultima.concluido_em || ultima.iniciado_em)}</span>
-      <span className="block">{ultima.mensagem || "Sem detalhes."}</span>
+      {ultima && (
+        <>
+          <span className="block font-semibold text-gray-600">
+            Última busca{ultima.automatica ? " automática" : ""} em {horaDe(ultima.concluido_em || ultima.iniciado_em)}
+          </span>
+          <span className="block">{ultima.mensagem || "Sem detalhes."}</span>
+        </>
+      )}
+      {proxima && (
+        <span className="block text-gray-500" title="Todos os dias a API busca editais novos em todas as agências.">
+          Próxima busca automática {quandoProxima(proxima)}.
+        </span>
+      )}
     </p>
   );
 }

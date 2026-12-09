@@ -22,7 +22,7 @@ from auth import (
     gerar_hash, verificar_senha, gerar_token, hash_token, validar_senha, normalizar_email,
     gerar_senha_aleatoria,
 )
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from contextlib import asynccontextmanager, suppress
 import asyncio
 
@@ -75,10 +75,12 @@ async def lifespan(app: FastAPI):
         print(f"AVISO: não foi possível conferir as execuções do pipeline: {erro}")
 
     tarefa_alertas = asyncio.create_task(_verificar_avaliacoes_atrasadas_periodicamente())
+    tarefa_busca = asyncio.create_task(_agendar_busca_automatica())
     yield
-    tarefa_alertas.cancel()
-    with suppress(asyncio.CancelledError):
-        await tarefa_alertas
+    for tarefa in (tarefa_alertas, tarefa_busca):
+        tarefa.cancel()
+        with suppress(asyncio.CancelledError):
+            await tarefa
     fechar_pool()
 
 
@@ -108,6 +110,79 @@ async def _verificar_avaliacoes_atrasadas_periodicamente():
         except Exception as erro:
             print(f"AVISO: falha ao verificar avaliações atrasadas: {erro}")
         await asyncio.sleep(INTERVALO_VERIFICACAO_AVALIACOES)
+
+
+# ---------------------------------------------------------------------------
+# Busca automática de editais
+# ---------------------------------------------------------------------------
+
+INTERVALO_AGENDADOR_BUSCA = 60  # segundos entre uma conferência e outra
+
+
+def _horario_busca_automatica():
+    """config.BUSCA_AUTOMATICA_HORARIO ("HH:MM") como time, ou None se desligada."""
+    texto = config.BUSCA_AUTOMATICA_HORARIO
+    if not texto or texto.lower() in ("desligada", "desligado", "off", "false", "0"):
+        return None
+    try:
+        hora, minuto = (int(p) for p in texto.split(":"))
+        return time(hora, minuto)
+    except ValueError:
+        print(f"AVISO: BUSCA_AUTOMATICA_HORARIO inválido ({texto!r}); use HH:MM. Busca automática desligada.")
+        return None
+
+
+HORARIO_BUSCA_AUTOMATICA = _horario_busca_automatica()
+
+
+def _proxima_busca_automatica(conn):
+    """Quando a próxima busca automática vai rodar (None se desligada)."""
+    if HORARIO_BUSCA_AUTOMATICA is None:
+        return None
+    agora = datetime.now(repositorio.FUSO_HORARIO)
+    hoje = datetime.combine(agora.date(), HORARIO_BUSCA_AUTOMATICA, repositorio.FUSO_HORARIO)
+    if agora < hoje or not repositorio.busca_automatica_feita_desde(conn, hoje):
+        return hoje
+    return hoje + timedelta(days=1)
+
+
+def _buscar_editais_se_for_a_hora():
+    """Dispara a busca do dia em todas as fontes, se já passou do horário e ela
+    ainda não rodou hoje. Com outra execução em andamento (um gerente buscando),
+    tenta de novo na próxima conferência."""
+    if HORARIO_BUSCA_AUTOMATICA is None:
+        return
+    agora = datetime.now(repositorio.FUSO_HORARIO)
+    inicio = datetime.combine(agora.date(), HORARIO_BUSCA_AUTOMATICA, repositorio.FUSO_HORARIO)
+    if agora < inicio:
+        return
+    fontes = list(pipeline.FONTES)
+    conn = conectar()
+    try:
+        if repositorio.busca_automatica_feita_desde(conn, inicio):
+            return
+        try:
+            execucao = repositorio.iniciar_execucao(conn, "busca", fontes, automatica=True)
+        except repositorio.ExecucaoEmAndamento:
+            return
+    finally:
+        conn.close()
+    print(f"Busca automática de editais iniciada ({', '.join(fontes)}).")
+    pipeline.executar_pipeline(fontes, execucao["id"])
+
+
+async def _agendar_busca_automatica():
+    """Uma vez por dia, no horário de config.BUSCA_AUTOMATICA_HORARIO, busca
+    editais novos em todas as fontes. Os gerentes recebem a notificação dos
+    editais novos em triagem (e do resultado, se a busca terminar com alerta)."""
+    if HORARIO_BUSCA_AUTOMATICA is None:
+        return
+    while True:
+        try:
+            await asyncio.to_thread(_buscar_editais_se_for_a_hora)
+        except Exception as erro:
+            print(f"AVISO: falha na busca automática de editais: {erro}")
+        await asyncio.sleep(INTERVALO_AGENDADOR_BUSCA)
 
 
 app = FastAPI(title="API WebNIT SATC", lifespan=lifespan)
@@ -907,6 +982,7 @@ def status_pipeline(gerente: GerenteLogado):
             "fontes": list(pipeline.FONTES),
             "em_andamento": repositorio.execucao_em_andamento(conn),
             "ultima_busca": repositorio.ultima_execucao(conn, "busca"),
+            "proxima_busca_automatica": _proxima_busca_automatica(conn),
         }
     finally:
         conn.close()

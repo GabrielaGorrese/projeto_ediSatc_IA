@@ -48,3 +48,9 @@ SMTP_REMETENTE = os.getenv('SMTP_REMETENTE', '').strip() or SMTP_USUARIO
 EMAIL_CONSOLE = os.getenv('EMAIL_CONSOLE', 'false').strip().lower() in ('true', '1', 'sim')
 # endereço do front-end, usado no link de acesso dos e-mails
 FRONTEND_URL = os.getenv('FRONTEND_URL', '').strip().rstrip('/')
+
+# --- Busca automática de editais ----------------------------------------------
+# Horário (de Brasília) em que a API busca editais novos em todas as fontes, uma
+# vez por dia. Se a API estiver desligada nesse horário, a busca roda assim que
+# ela subir, no mesmo dia. Vazio (ou "desligada") desativa a busca automática.
+BUSCA_AUTOMATICA_HORARIO = os.getenv('BUSCA_AUTOMATICA_HORARIO', '14:00').strip()

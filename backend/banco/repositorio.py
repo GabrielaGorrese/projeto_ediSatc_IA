@@ -2010,7 +2010,7 @@ LIMITE_EXECUCAO = "3 hours"
 
 _SQL_EXECUCAO = """
     SELECT x.id, x.tipo, x.fontes, x.edital_id, x.status, x.mensagem, x.detalhes,
-           x.iniciado_em, x.concluido_em, x.iniciado_por, u.nome AS iniciado_por_nome
+           x.iniciado_em, x.concluido_em, x.iniciado_por, x.automatica, u.nome AS iniciado_por_nome
     FROM pipeline_execucoes x
     LEFT JOIN usuarios u ON u.id = x.iniciado_por
 """
@@ -2032,15 +2032,15 @@ def interromper_execucoes_orfas(conn, todas=False):
     return n
 
 
-def iniciar_execucao(conn, tipo, fontes=(), usuario_id=None, edital_id=None):
+def iniciar_execucao(conn, tipo, fontes=(), usuario_id=None, edital_id=None, automatica=False):
     """Registra o início de uma execução. Levanta ExecucaoEmAndamento se já houver uma."""
     interromper_execucoes_orfas(conn)
     try:
         with conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO pipeline_execucoes (tipo, fontes, iniciado_por, edital_id)
-                   VALUES (%s, %s, %s, %s) RETURNING id""",
-                (tipo, list(fontes), usuario_id, edital_id),
+                """INSERT INTO pipeline_execucoes (tipo, fontes, iniciado_por, edital_id, automatica)
+                   VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+                (tipo, list(fontes), usuario_id, edital_id, automatica),
             )
             novo_id = cur.fetchone()[0]
         conn.commit()
@@ -2065,6 +2065,17 @@ def buscar_execucao(conn, execucao_id):
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(_SQL_EXECUCAO + " WHERE x.id = %s", (execucao_id,))
         return cur.fetchone()
+
+
+def busca_automatica_feita_desde(conn, momento):
+    """Já houve busca automática a partir de `momento`? (com qualquer resultado:
+    se ela falhou ou foi interrompida, a próxima tentativa fica para o dia seguinte)"""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM pipeline_execucoes WHERE tipo = 'busca' AND automatica AND iniciado_em >= %s LIMIT 1",
+            (momento,),
+        )
+        return cur.fetchone() is not None
 
 
 def execucao_em_andamento(conn):
