@@ -1,7 +1,7 @@
 // Etiqueta de área/categoria de um edital.
 export default function CategoriaTag({ children }) {
   return (
-    <span className="inline-block rounded border border-primaria-clara bg-primaria-suave/25 px-3 py-1 text-xs font-bold tracking-wide text-primaria">
+    <span className="inline-block rounded bg-primaria/12 px-2 py-[3px] text-[11.5px] font-semibold leading-tight text-primaria-escura">
       {children}
     </span>
   );

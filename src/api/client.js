@@ -36,6 +36,11 @@ export function ehGerente() {
   return usuarioAtual().cargo === "GERENTE";
 }
 
+// Pesquisador externo: só acompanha os projetos de que faz parte (e os editais deles).
+export function ehPesquisadorExterno() {
+  return usuarioAtual().cargo === "PESQUISADOR_EXTERNO";
+}
+
 // Página que o usuário tentou abrir antes de ser mandado para o login.
 const CHAVE_DESTINO = "destinoAposLogin";
 

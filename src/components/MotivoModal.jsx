@@ -3,11 +3,13 @@ import { ExclamationTriangleIcon } from "@heroicons/react/24/solid";
 import { MOTIVO_OUTRO } from "../constants/motivos.js";
 
 // Confirmação com escolha de motivo (opcional). Chama aoConfirmar(motivo | null).
+// `motivoInicial` já vem selecionado (um texto fora da lista entra como "Outro").
 export default function MotivoModal({
   aberto,
   titulo,
   mensagem,
   motivos,
+  motivoInicial = "",
   textoConfirmar = "Confirmar",
   textoCancelar = "Cancelar",
   aoConfirmar,
@@ -18,10 +20,13 @@ export default function MotivoModal({
 
   useEffect(() => {
     if (aberto) {
-      setEscolha("");
-      setOutro("");
+      // motivo já escolhido antes (ex.: no formulário de curadoria)
+      const inicial = (motivoInicial || "").trim();
+      const conhecido = !inicial || motivos.includes(inicial) || inicial === MOTIVO_OUTRO;
+      setEscolha(conhecido ? inicial : MOTIVO_OUTRO);
+      setOutro(conhecido ? "" : inicial);
     }
-  }, [aberto]);
+  }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!aberto) return null;
 

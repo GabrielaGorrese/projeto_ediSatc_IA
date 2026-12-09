@@ -4,8 +4,8 @@ import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api/client.js";
 import EditalCard from "../components/EditalCard.jsx";
 import { statusEdital, prazoSubmissao } from "../utils/datas.js";
-import BarraFiltros, { BotaoOrdenar, proximaOrdem, ordenarEditais } from "../components/BarraFiltros.jsx";
-import SideBar from "../components/SideBar.jsx";
+import BarraFiltros, { BotaoOrdenar, CampoBusca, SeletorAgencia, daAgencia, proximaOrdem, ordenarEditais } from "../components/BarraFiltros.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import AvisoVazio from "../components/AvisoVazio.jsx";
 
@@ -33,7 +33,7 @@ export default function Editais() {
   const [pagina, setPagina] = useState(1);
 
   const [ordemPrazo, setOrdemPrazo] = useState(null);
-  const [ordemOrg, setOrdemOrg] = useState(null);
+  const [agencia, setAgencia] = useState("");
 
   const [busca, setBusca] = useState("");
 
@@ -67,15 +67,19 @@ export default function Editais() {
     setPagina(1);
   }
 
-  function ciclarOrdem(atual, setter, outroCampoSetter) {
-    outroCampoSetter(null);
-    setter(proximaOrdem(atual));
+  function ciclarPrazo() {
+    setOrdemPrazo(proximaOrdem(ordemPrazo));
+    setPagina(1);
+  }
+
+  function escolherAgencia(valor) {
+    setAgencia(valor);
     setPagina(1);
   }
 
   function limparFiltros() {
     setOrdemPrazo(null);
-    setOrdemOrg(null);
+    setAgencia("");
     setPagina(1);
   }
 
@@ -88,8 +92,8 @@ export default function Editais() {
   }
 
   const editaisFiltrados = useMemo(() => {
-    let lista = editais.filter((e) =>
-      modo === "vencido" ? isEditalVencido(e) : !isEditalVencido(e)
+    let lista = editais.filter(
+      (e) => (modo === "vencido" ? isEditalVencido(e) : !isEditalVencido(e)) && daAgencia(e, agencia)
     );
 
     if (busca.trim()) {
@@ -98,18 +102,18 @@ export default function Editais() {
     }
 
 
-    return ordenarEditais(lista, { ordemPrazo, ordemOrg });
-  }, [editais, modo, busca, ordemPrazo, ordemOrg]);
+    return ordenarEditais(lista, { ordemPrazo });
+  }, [editais, modo, busca, ordemPrazo, agencia]);
 
   const contagem = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    const filtrados = termo
-      ? editais.filter((e) => e.titulo?.toLowerCase().includes(termo))
-      : editais;
+    const filtrados = editais.filter(
+      (e) => daAgencia(e, agencia) && (!termo || e.titulo?.toLowerCase().includes(termo))
+    );
 
     const vencidos = filtrados.filter((e) => isEditalVencido(e)).length;
     return { aberto: filtrados.length - vencidos, vencido: vencidos };
-  }, [editais, busca]);
+  }, [editais, busca, agencia]);
 
   const idMaisRecente = editais.length
     ? Math.max(...editais.map((e) => e.id))
@@ -121,13 +125,10 @@ export default function Editais() {
     pagina * POR_PAGINA
   );
 
-  const temFiltro = ordemPrazo || ordemOrg;
+  const temFiltro = Boolean(ordemPrazo || agencia);
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
+    <LayoutPagina cabecalho={<Header faixa />}>
 
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-texto mb-4">
@@ -162,20 +163,19 @@ export default function Editais() {
           </div>
         </div>
 
-        <BarraFiltros temFiltro={temFiltro} onLimpar={limparFiltros}>
+        <BarraFiltros
+          temFiltro={temFiltro}
+          onLimpar={limparFiltros}
+          busca={<CampoBusca valor={busca} aoMudar={setBusca} placeholder="Pesquisar editais" />}
+        >
           <BotaoOrdenar
             ordem={ordemPrazo}
-            onClick={() => ciclarOrdem(ordemPrazo, setOrdemPrazo, setOrdemOrg)}
+            onClick={ciclarPrazo}
           >
             Prazos
           </BotaoOrdenar>
 
-          <BotaoOrdenar
-            ordem={ordemOrg}
-            onClick={() => ciclarOrdem(ordemOrg, setOrdemOrg, setOrdemPrazo)}
-          >
-            Organização
-          </BotaoOrdenar>
+          <SeletorAgencia valor={agencia} aoMudar={escolherAgencia} />
         </BarraFiltros>
 
         {carregando ? (
@@ -229,7 +229,6 @@ export default function Editais() {
             )}
           </>
         )}
-      </main>
-    </div>
+      </LayoutPagina>
   );
 }

@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { ExclamationTriangleIcon } from "@heroicons/react/24/solid";
 import { apiFetch } from "../api/client.js";
 
-const STATUS = { pendente: "Pendente", aprovado: "Aprovado", arquivado: "Arquivado" };
+const STATUS = {
+  pendente: "Pendente",
+  alteracoes_solicitadas: "Alterações solicitadas",
+  aprovado: "Aprovado",
+  arquivado: "Arquivado",
+};
 
 // Confirmação de exclusão de edital. Antes de excluir, mostra os projetos
 // vinculados (que são excluídos junto) e só libera o botão depois que o gerente

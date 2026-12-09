@@ -1,5 +1,5 @@
 import { ClockIcon } from "@heroicons/react/24/solid";
-import Selo, { tomDoPrazo, classesDoTom } from "./Selo.jsx";
+import Selo, { tomDoPrazo, classesDoTom, iconeDoTom } from "./Selo.jsx";
 import { diasRestantes, textoDiasRestantes } from "../utils/datas.js";
 
 // Destaque do prazo de submissão de projetos: versão `compacto` no topo do card;
@@ -41,7 +41,7 @@ export default function AvisoPrazoSubmissao({ edital, detalhado = false, compact
 
   return (
     <div className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${classesDoTom(tom)} ${className}`}>
-      <ClockIcon className="mt-px h-4 w-4 shrink-0" />
+      <ClockIcon className={`mt-px h-4 w-4 shrink-0 ${iconeDoTom(tom)}`} aria-hidden="true" />
       <div>
         {encerrado ? (
           <p>

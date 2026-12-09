@@ -53,6 +53,20 @@ def validar_senha(senha: str) -> str:
     return senha
 
 
+# Senha provisória (pesquisadores externos): sem caracteres fáceis de confundir
+# (0/O, 1/l/I) e sempre com letra e número, para passar em validar_senha.
+_LETRAS_SENHA = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"
+_DIGITOS_SENHA = "23456789"
+
+
+def gerar_senha_aleatoria(tamanho: int = 12) -> str:
+    alfabeto = _LETRAS_SENHA + _DIGITOS_SENHA
+    while True:
+        senha = "".join(secrets.choice(alfabeto) for _ in range(tamanho))
+        if any(c in _LETRAS_SENHA for c in senha) and any(c in _DIGITOS_SENHA for c in senha):
+            return senha
+
+
 # Formato prático: algo@dominio.tld, sem espaços e com um único "@".
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 

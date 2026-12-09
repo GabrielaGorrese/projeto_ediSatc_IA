@@ -17,13 +17,18 @@ export function CabecalhoPagina({ antes, titulo, descricao, acoes, children, cla
   );
 }
 
-export default function Secao({ titulo, descricao, acao, className = "", children }) {
+export default function Secao({ titulo, Icone, descricao, acao, className = "", children }) {
   return (
     <section className={`mt-6 rounded-xl border border-borda bg-cinza p-5 sm:p-6 ${className}`}>
       {(titulo || acao) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            {titulo && <h2 className="text-lg font-bold text-texto">{titulo}</h2>}
+            {titulo && (
+              <h2 className="flex items-center gap-2 text-lg text-primaria">
+                {Icone && <Icone className="h-5 w-5 shrink-0" aria-hidden="true" />}
+                {titulo}
+              </h2>
+            )}
             {descricao && <p className="mt-0.5 text-xs text-gray-500">{descricao}</p>}
           </div>
           {acao}

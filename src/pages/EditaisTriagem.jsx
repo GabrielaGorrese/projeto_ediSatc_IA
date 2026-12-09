@@ -1,4 +1,5 @@
 import { EsqueletoLista } from "../components/Esqueleto.jsx";
+import { numeroEmDestaque, dicaNumero } from "../constants/numeroEdital.js";
 import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -11,15 +12,14 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { apiFetch, usuarioAtual } from "../api/client.js";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import AvisoVazio from "../components/AvisoVazio.jsx";
 import PerguntaModal from "../components/PerguntaModal.jsx";
 import Selo from "../components/Selo.jsx";
-import BarraFiltros, { BotaoOrdenar, proximaOrdem, ordenarEditais } from "../components/BarraFiltros.jsx";
-import CategoriaTag from "../components/CategoriaTag.jsx";
+import BarraFiltros, { BotaoOrdenar, CampoBusca, SeletorAgencia, daAgencia, proximaOrdem, ordenarEditais } from "../components/BarraFiltros.jsx";
 import { formatarData, statusEdital } from "../utils/datas.js";
-import { classesDoTom } from "../components/Selo.jsx";
+import { RECOMENDACAO_IA, RESULTADO_CURADORIA } from "../constants/curadoria.js";
 import useExecucaoPipeline, { TOM_STATUS, horaDe } from "../hooks/useExecucaoPipeline.js";
 
 // Página exclusiva de gerentes: editais coletados pela IA que ainda aguardam
@@ -61,7 +61,7 @@ function ListaTriagem({ usuarioId }) {
   const [msgBusca, setMsgBusca] = useState("");
   const [ultimaBusca, setUltimaBusca] = useState(null);
   const [ordemPrazo, setOrdemPrazo] = useState(null);
-  const [ordemOrg, setOrdemOrg] = useState(null);
+  const [agencia, setAgencia] = useState("");
   const [erro, setErro] = useState("");
   const [busca, setBusca] = useState("");
   const [aviso, setAviso] = useState(location.state?.aviso || "");
@@ -110,29 +110,23 @@ function ListaTriagem({ usuarioId }) {
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     const filtrar = (lista) =>
-      termo
-        ? lista.filter((e) =>
-            [e.titulo, e.codigo, e.organizacao].some((v) => v?.toLowerCase().includes(termo))
-          )
-        : lista;
+      lista.filter(
+        (e) =>
+          daAgencia(e, agencia) &&
+          (!termo || [e.titulo, e.codigo, e.organizacao].some((v) => v?.toLowerCase().includes(termo)))
+      );
     return { pendentes: filtrar(listas.pendentes), arquivados: filtrar(listas.arquivados) };
-  }, [listas, busca]);
+  }, [listas, busca, agencia]);
 
   const editais = listas[aba];
   const filtrados = useMemo(
-    () => ordenarEditais(filtradas[aba], { ordemPrazo, ordemOrg }),
-    [filtradas, aba, ordemPrazo, ordemOrg]
+    () => ordenarEditais(filtradas[aba], { ordemPrazo }),
+    [filtradas, aba, ordemPrazo]
   );
-
-  // ordenar por um campo desliga a ordenação pelo outro
-  function ciclarOrdem(atual, setter, outroSetter) {
-    outroSetter(null);
-    setter(proximaOrdem(atual));
-  }
 
   function limparFiltros() {
     setOrdemPrazo(null);
-    setOrdemOrg(null);
+    setAgencia("");
   }
 
   // o pipeline roda em segundo plano: a página acompanha e avisa quando terminar
@@ -176,16 +170,18 @@ function ListaTriagem({ usuarioId }) {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
+    <>
+      <LayoutPagina cabecalho={<Header faixa />}>
 
         <div className="flex flex-wrap items-start justify-between gap-4">
           <h1 className="text-3xl font-bold tracking-tight text-texto">Triagem de editais</h1>
 
-          <div className="flex flex-col items-end gap-1">
-            <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+              <StatusBusca
+                execucao={executando ? execucao : null}
+                ultima={ultimaBusca}
+                erro={msgBusca}
+              />
               <select
                 value={fonte}
                 onChange={(e) => setFonte(e.target.value)}
@@ -216,19 +212,8 @@ function ListaTriagem({ usuarioId }) {
                 <PlusIcon className="h-4 w-4" />
                 Cadastrar novo edital
               </Link>
-            </div>
-            <StatusBusca
-              execucao={executando ? execucao : null}
-              ultima={ultimaBusca}
-              erro={msgBusca}
-            />
           </div>
         </div>
-        <p className="mt-2 max-w-3xl text-sm text-gray-500">
-          Editais coletados automaticamente e resumidos pela IA. Só gerentes veem esta página: revise,
-          corrija o que for preciso e aceite (o edital passa a aparecer para todos) ou descarte (vai
-          para Arquivados, de onde pode voltar para os pendentes).
-        </p>
 
         <div className="-mx-1 mt-4 flex items-center gap-5 overflow-x-auto px-1 pb-1 sm:gap-8">
           {Object.entries(ABAS).map(([chave, titulo]) => (
@@ -262,21 +247,17 @@ function ListaTriagem({ usuarioId }) {
 
         <BarraFiltros
           className="mt-6"
-          temFiltro={Boolean(ordemPrazo || ordemOrg)}
+          temFiltro={Boolean(ordemPrazo || agencia)}
           onLimpar={limparFiltros}
+          busca={<CampoBusca valor={busca} aoMudar={setBusca} placeholder="Pesquisar editais" />}
         >
           <BotaoOrdenar
             ordem={ordemPrazo}
-            onClick={() => ciclarOrdem(ordemPrazo, setOrdemPrazo, setOrdemOrg)}
+            onClick={() => setOrdemPrazo(proximaOrdem(ordemPrazo))}
           >
             Prazos
           </BotaoOrdenar>
-          <BotaoOrdenar
-            ordem={ordemOrg}
-            onClick={() => ciclarOrdem(ordemOrg, setOrdemOrg, setOrdemPrazo)}
-          >
-            Organização
-          </BotaoOrdenar>
+          <SeletorAgencia valor={agencia} aoMudar={setAgencia} />
         </BarraFiltros>
 
         {aviso && (
@@ -305,20 +286,44 @@ function ListaTriagem({ usuarioId }) {
         ) : (
           <ul className="mt-6 space-y-4">
             {filtrados.map((e) => {
-              const tags = Array.isArray(e.tags) ? e.tags : [];
               const vencido = statusEdital(e.prazo_final) === "Vencido";
-              const conteudo = (
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {e.organizacao && (
-                      <span className="font-semibold text-primaria">{e.organizacao}</span>
+              // agência e número do edital à esquerda, no mesmo visual dos cards de
+              // /editais-abertos (IdentificacaoEdital), separados do resto por uma linha
+              const codigo = (
+                <>
+                  <div className="flex w-[10.5rem] shrink-0 flex-col justify-center">
+                    {e.organizacao && <p className="text-xs font-semibold text-primaria">{e.organizacao}</p>}
+                    {e.codigo ? (
+                      <p className="mt-1 break-words font-titulo text-3xl font-bold tracking-tight text-texto" title={dicaNumero(e.codigo)}>{numeroEmDestaque(e.codigo)}</p>
+                    ) : (
+                      <p className="mt-1 text-sm font-semibold text-gray-400">Sem número</p>
                     )}
-                    {e.codigo && <span className="text-gray-500">N° {e.codigo}</span>}
+                  </div>
+                  <div className="w-px shrink-0 self-stretch bg-borda" />
+                </>
+              );
+              const conteudo = (
+                <div className="min-w-0 flex-1 self-center">
+                  <div className="flex flex-wrap items-center gap-2 text-xs empty:hidden">
                     {vencido && (
                       <Selo tom="alerta" ponto>Prazo vencido</Selo>
                     )}
                     {e.resumo_status === "falhou" && (
                       <Selo tom="perigo" ponto title={e.resumo_erro || undefined}>Resumo da IA falhou</Selo>
+                    )}
+                    {RECOMENDACAO_IA[e.curadoria_ia?.recomendacao] && (
+                      <Selo
+                        tom={RECOMENDACAO_IA[e.curadoria_ia.recomendacao].tom}
+                        Icone={RECOMENDACAO_IA[e.curadoria_ia.recomendacao].Icone}
+                        title={`Guia com IA: ${RECOMENDACAO_IA[e.curadoria_ia.recomendacao].texto.toLowerCase()}`}
+                      >
+                        {RECOMENDACAO_IA[e.curadoria_ia.recomendacao].curto}
+                      </Selo>
+                    )}
+                    {e.curadoria?.resultado && e.curadoria.resultado !== "incompleto" && (
+                      <Selo tom={RESULTADO_CURADORIA[e.curadoria.resultado].tom} ponto>
+                        {RESULTADO_CURADORIA[e.curadoria.resultado].texto}
+                      </Selo>
                     )}
                   </div>
                   <h3 className="mt-1.5 text-[15px] font-semibold leading-snug text-texto line-clamp-2">
@@ -327,15 +332,10 @@ function ListaTriagem({ usuarioId }) {
                   <p className="mt-1 text-xs leading-relaxed text-gray-500 line-clamp-2">
                     {e.resumo || "Sem resumo gerado."}
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    {tags.map((t) => (
-                      <CategoriaTag key={t}>{t}</CategoriaTag>
-                    ))}
-                    <span className="flex items-center gap-1.5 text-xs text-gray-500">
-                      <CalendarIcon className="h-3.5 w-3.5" />
-                      {formatarData(e.prazo_final)}
-                    </span>
-                  </div>
+                  <p className="mt-2 flex items-center gap-1.5 text-xs text-gray-500">
+                    <CalendarIcon className="h-3.5 w-3.5" />
+                    Prazo final: {formatarData(e.prazo_final)}
+                  </p>
                 </div>
               );
 
@@ -344,14 +344,15 @@ function ListaTriagem({ usuarioId }) {
                 return (
                   <li
                     key={e.id}
-                    className="flex items-start gap-4 rounded-xl border border-borda bg-white p-5 shadow-sm"
+                    className="flex items-stretch gap-5 rounded-xl border border-borda bg-white p-4"
                   >
+                    {codigo}
                     {conteudo}
                     <button
                       type="button"
                       onClick={() => setDesarquivar(e)}
                       disabled={desarquivando}
-                      className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md border border-primaria bg-white px-4 py-2 text-sm font-semibold text-primaria transition hover:bg-primaria/10 disabled:opacity-50"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-2 self-center rounded-md border border-primaria bg-white px-4 py-2 text-sm font-semibold text-primaria transition hover:bg-primaria/10 disabled:opacity-50"
                     >
                       <ArrowUturnLeftIcon className="h-4 w-4" />
                       Desarquivar
@@ -364,10 +365,11 @@ function ListaTriagem({ usuarioId }) {
                 <li key={e.id}>
                   <Link
                     to={`/editais-triagem/${e.id}`}
-                    className="flex items-start gap-4 rounded-xl border border-borda bg-white p-5 shadow-sm transition hover:border-primaria hover:shadow-md"
+                    className="flex items-stretch gap-5 rounded-xl border border-borda bg-white p-4 transition hover:border-primaria"
                   >
+                    {codigo}
                     {conteudo}
-                    <span className="mt-1 flex shrink-0 items-center gap-1 text-sm font-semibold text-primaria">
+                    <span className="flex shrink-0 items-center gap-1 self-center text-sm font-semibold text-primaria">
                       Revisar
                       <ChevronRightIcon className="h-4 w-4" />
                     </span>
@@ -377,7 +379,7 @@ function ListaTriagem({ usuarioId }) {
             })}
           </ul>
         )}
-      </main>
+      </LayoutPagina>
 
       <PerguntaModal
         aberto={Boolean(desarquivar)}
@@ -390,30 +392,42 @@ function ListaTriagem({ usuarioId }) {
         aoConfirmar={confirmarDesarquivar}
         aoFechar={() => setDesarquivar(null)}
       />
-    </div>
+    </>
   );
 }
 
 
-// Situação da busca: em andamento, resultado da última ou erro ao iniciar.
+// Cor do resultado da última busca: neutro quando deu certo, destacado se falhou.
+const COR_STATUS = { sucesso: "text-gray-500", marca: "text-gray-500", alerta: "text-amber-700", perigo: "text-perigo" };
+
+// Situação da busca, em texto pequeno ao lado do seletor de agência:
+// em andamento, resultado da última ou erro ao iniciar.
 function StatusBusca({ execucao, ultima, erro }) {
   if (erro) {
-    return <p className={`max-w-sm rounded-md border px-3 py-2 text-xs ${classesDoTom("perigo")}`}>{erro}</p>;
+    return <p className="max-w-64 text-right text-[11px] leading-snug text-perigo">{erro}</p>;
   }
   if (execucao) {
     const quem = execucao.iniciado_por_nome ? ` por ${execucao.iniciado_por_nome}` : "";
     return (
-      <p role="status" className={`max-w-sm rounded-md border px-3 py-2 text-xs ${classesDoTom("marca")}`}>
-        Busca em andamento (iniciada{quem} em {horaDe(execucao.iniciado_em)}). Pode sair da página: você
-        será notificado quando terminar.
+      <p
+        role="status"
+        title="Pode sair da página: você será notificado quando terminar."
+        className="max-w-64 text-right text-[11px] leading-snug text-gray-500"
+      >
+        <span className="block font-semibold text-primaria">Busca em andamento</span>
+        <span className="block">
+          Iniciada{quem} em {horaDe(execucao.iniciado_em)}
+        </span>
       </p>
     );
   }
   if (!ultima) return null;
   return (
-    <p className={`max-w-sm rounded-md border px-3 py-2 text-xs ${classesDoTom(TOM_STATUS[ultima.status])}`}>
-      <span className="font-semibold">Última busca ({horaDe(ultima.concluido_em || ultima.iniciado_em)}):</span>{" "}
-      {ultima.mensagem || "sem detalhes."}
+    <p
+      className={`max-w-64 text-right text-[11px] leading-snug ${COR_STATUS[TOM_STATUS[ultima.status]] ?? "text-gray-500"}`}
+    >
+      <span className="block font-semibold text-gray-600">Última busca em {horaDe(ultima.concluido_em || ultima.iniciado_em)}</span>
+      <span className="block">{ultima.mensagem || "Sem detalhes."}</span>
     </p>
   );
 }

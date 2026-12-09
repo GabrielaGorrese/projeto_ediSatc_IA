@@ -1,16 +1,17 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
-import { apiFetch, API_URL, baixarArquivo, usuarioAtual } from "../api/client.js";
+import { apiFetch, API_URL, baixarArquivo, ehPesquisadorExterno, usuarioAtual } from "../api/client.js";
 import { avisar } from "../components/Avisos.jsx";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import useTitulo from "../hooks/useTitulo.js";
-import AvisoPrazoSubmissao from "../components/AvisoPrazoSubmissao.jsx";
+import CabecalhoEdital from "../components/CabecalhoEdital.jsx";
+import LinhaDoTempo, { dataDe } from "../components/LinhaDoTempo.jsx";
 import CategoriaTag from "../components/CategoriaTag.jsx";
-import Secao, { CabecalhoPagina, BOTAO } from "../components/Secao.jsx";
+import Secao, { BOTAO } from "../components/Secao.jsx";
 import Selo, { SeloStatusProjeto } from "../components/Selo.jsx";
 import { EsqueletoPagina, EsqueletoLista } from "../components/Esqueleto.jsx";
-import { PaperClipIcon, ArrowTopRightOnSquareIcon, FolderPlusIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import { PaperClipIcon, ArrowTopRightOnSquareIcon, FolderPlusIcon, PencilSquareIcon, CalendarDaysIcon, DocumentTextIcon, UserGroupIcon, DocumentDuplicateIcon, FolderOpenIcon, BanknotesIcon } from "@heroicons/react/24/outline";
 import { UserCircleIcon, ChevronRightIcon, FolderIcon } from "@heroicons/react/24/solid";
 
 function FotoUsuario({ userId, nome }) {
@@ -51,6 +52,22 @@ function parsePrazos(resumo) {
       };
     })
     .filter((p) => p.label && p.data);
+}
+
+// Valor do financiamento: o trecho em R$ vira o destaque e o resto do texto
+// ("Até", "por empresa") fica como apoio. Sem valor em R$, mostra o texto inteiro.
+function ValorFinanciamento({ texto }) {
+  const m = texto.match(/R\$\s?\d[\d.]*(?:,\d+)?(?:\s?(?:mil|milhões|milhão|mi|bi))?/i);
+  if (!m) return <p className="font-titulo text-2xl leading-snug text-texto">{texto}</p>;
+  const antes = texto.slice(0, m.index).trim();
+  const depois = texto.slice(m.index + m[0].length).trim();
+  return (
+    <div>
+      {antes && <p className="text-sm text-gray-600">{antes}</p>}
+      <p className="mt-1 font-titulo text-4xl tabular-nums text-texto 2xl:text-5xl">{m[0]}</p>
+      {depois && <p className="mt-1 text-sm text-gray-600">{depois}</p>}
+    </div>
+  );
 }
 
 export default function EditalDetalhePage() {
@@ -110,7 +127,24 @@ export default function EditalDetalhePage() {
 
   const financiamento = edital?.financiamento || null;
 
-  const prazos = edital?.resumo_prazos ? parsePrazos(edital.resumo_prazos) : [];
+  const prazos = useMemo(() => {
+    const lista = edital?.resumo_prazos ? parsePrazos(edital.resumo_prazos) : [];
+    // prazo interno da SATC (15 dias após o edital ser publicado no WebNIT), na ordem das datas
+    if (edital?.prazo_interno) {
+      lista.push({
+        label: "Prazo interno de submissão",
+        data: edital.prazo_interno,
+        nota: "Prazo interno · no WebNIT",
+      });
+    }
+    // o limite do edital é o prazo externo, junto à agência (diferente do interno)
+    const agencia = edital?.organizacao ? `na ${edital.organizacao}` : "na agência";
+    lista.forEach((p) => {
+      if (p.label === LABELS.Limite) p.nota = `Prazo externo · ${agencia}`;
+    });
+    const ordem = (p) => dataDe(p.data)?.getTime() ?? Infinity;
+    return lista.map((p, i) => ({ p, i })).sort((a, b) => ordem(a.p) - ordem(b.p) || a.i - b.i).map(({ p }) => p);
+  }, [edital]);
 
   useTitulo(edital ? (edital.codigo ? `Edital N° ${edital.codigo}` : edital.titulo) : "Edital");
 
@@ -118,10 +152,7 @@ export default function EditalDetalhePage() {
   const perfis = Array.isArray(edital?.pesquisadores_necessarios) ? edital.pesquisadores_necessarios : [];
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <Header modo="voltar" voltarPara="/editais-abertos" />
+    <LayoutPagina cabecalho={<Header modo="voltar" voltarPara="/editais-abertos" faixa />}>
 
         {carregando && <EsqueletoPagina secoes={4} />}
 
@@ -136,17 +167,12 @@ export default function EditalDetalhePage() {
 
         {edital && (
           <>
-            <CabecalhoPagina
-              antes={
-                <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                  {edital.organizacao && <span className="font-semibold text-primaria">{edital.organizacao}</span>}
-                  {edital.codigo && <Selo tom="neutro">N° {edital.codigo}</Selo>}
-                </div>
-              }
-              titulo={edital.titulo}
-              descricao={edital.resumo || edital.objetivo_principal}
-            >
-              <AvisoPrazoSubmissao edital={edital} detalhado className="mt-4 w-fit text-sm" />
+            <CabecalhoEdital edital={edital} principal>
+              {(edital.resumo || edital.objetivo_principal) && (
+                <p className="mt-2 max-w-3xl text-sm leading-relaxed text-gray-600">
+                  {edital.resumo || edital.objetivo_principal}
+                </p>
+              )}
 
               {Array.isArray(edital.tags) && edital.tags.length > 0 && (
                 <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -157,7 +183,7 @@ export default function EditalDetalhePage() {
               )}
 
               <div className="mt-5 flex flex-wrap gap-3">
-                {submissoesAbertas && (
+                {submissoesAbertas && !ehPesquisadorExterno() && (
                   <Link to={`/editais/${id}/cadastrar-projeto`} className={BOTAO.primario}>
                     <FolderPlusIcon className="h-4 w-4" />
                     Cadastrar projeto
@@ -182,29 +208,32 @@ export default function EditalDetalhePage() {
                   </Link>
                 )}
               </div>
-            </CabecalhoPagina>
+            </CabecalhoEdital>
 
             {(prazos.length > 0 || financiamento) && (
-              <Secao titulo="Prazos e financiamento">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  {prazos.map((p) => (
-                    <div key={p.label} className="rounded-lg border border-borda bg-white px-4 py-4">
-                      <p className="text-xs text-gray-500">{p.label}</p>
-                      <p className="mt-1 text-lg font-bold text-texto">{p.data}</p>
+              <div
+                className={
+                  "mt-6 grid grid-cols-1 gap-6 " +
+                  (prazos.length > 0 && financiamento ? "xl:grid-cols-[2fr_1fr]" : "")
+                }
+              >
+                {prazos.length > 0 && (
+                  <Secao titulo="Prazos" Icone={CalendarDaysIcon} className="mt-0!">
+                    <LinhaDoTempo prazos={prazos} />
+                  </Secao>
+                )}
+                {financiamento && (
+                  <Secao titulo="Financiamento" Icone={BanknotesIcon} className="mt-0! flex flex-col">
+                    <div className="flex flex-1 items-center">
+                      <ValorFinanciamento texto={financiamento} />
                     </div>
-                  ))}
-                  {financiamento && (
-                    <div className="rounded-lg border border-borda bg-white px-4 py-4">
-                      <p className="text-xs text-gray-500">Financiamento</p>
-                      <p className="mt-1 text-lg font-bold text-texto">{financiamento}</p>
-                    </div>
-                  )}
-                </div>
-              </Secao>
+                  </Secao>
+                )}
+              </div>
             )}
 
             {infos.length > 0 && (
-              <Secao titulo="Informações do edital" descricao="Resumo gerado por IA e revisado na triagem.">
+              <Secao titulo="Informações do edital" Icone={DocumentTextIcon} descricao="Resumo gerado por IA e revisado na triagem.">
                 <dl className="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-2">
                   {infos.map((info) => (
                     <div key={info.titulo}>
@@ -217,7 +246,7 @@ export default function EditalDetalhePage() {
             )}
 
             {perfis.length > 0 && (
-              <Secao titulo="Perfis de pesquisadores necessários">
+              <Secao titulo="Perfis de pesquisadores necessários" Icone={UserGroupIcon}>
                 <ul className="space-y-2">
                   {perfis.map((perfil) => (
                     <li key={perfil} className="flex gap-3">
@@ -230,7 +259,7 @@ export default function EditalDetalhePage() {
             )}
 
             {edital.erratas?.length > 0 && (
-              <Secao titulo="Retificações" descricao="Alterações publicadas pela agência depois do edital.">
+              <Secao titulo="Retificações" Icone={DocumentDuplicateIcon} descricao="Alterações publicadas pela agência depois do edital.">
                 <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
                   {edital.erratas.map((e) => (
                     <li key={e.id}>
@@ -251,7 +280,7 @@ export default function EditalDetalhePage() {
             )}
 
             {arquivos.length > 0 && (
-              <Secao titulo="Arquivos complementares" descricao="Anexados pelos gerentes durante a triagem.">
+              <Secao titulo="Arquivos complementares" Icone={PaperClipIcon} descricao="Anexados pelos gerentes durante a triagem.">
                 <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
                   {arquivos.map((a) => (
                     <li key={a.id}>
@@ -276,6 +305,7 @@ export default function EditalDetalhePage() {
 
             <Secao
               titulo="Projetos cadastrados"
+              Icone={FolderOpenIcon}
               acao={!submissoesAbertas && <Selo tom="neutro">Submissões encerradas</Selo>}
             >
               {carregandoProjetos ? (
@@ -313,7 +343,6 @@ export default function EditalDetalhePage() {
             </Secao>
           </>
         )}
-      </main>
-    </div>
+      </LayoutPagina>
   );
 }

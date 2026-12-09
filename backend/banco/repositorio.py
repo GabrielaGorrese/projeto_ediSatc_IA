@@ -100,7 +100,7 @@ def com_prazos(edital):
 
 
 # Prazo para os gerentes avaliarem um projeto pendente, devolvido junto com os projetos.
-PRAZO_AVALIACAO_SQL = f"p.criado_em + interval '{DIAS_PARA_AVALIACAO} days' AS prazo_avaliacao"
+PRAZO_AVALIACAO_SQL = f"p.submetido_em + interval '{DIAS_PARA_AVALIACAO} days' AS prazo_avaliacao"
 
 
 # Listar editais
@@ -201,10 +201,70 @@ def inserir_edital(conn, edital, resumo):
     }
 
     with conn.cursor() as cur:
+        if params["organizacao"] == "FINEP" and not (params["codigo"] or "").strip():
+            params["codigo"] = _proximo_codigo_finep(cur, prazo_inicial)
         cur.execute(sql, params)
         linha = cur.fetchone()
     conn.commit()
     return linha[0] if linha else None
+
+
+PREFIXO_FINEP = "FINEP"
+
+
+def _proximo_codigo_finep(cur, publicacao):
+    """Numeração própria das chamadas da FINEP (que não têm número oficial no
+    site): "FINEP-NN/AAAA", sequência por ano de publicação. A trava da
+    transação evita que duas gravações simultâneas peguem o mesmo número."""
+    ano = publicacao.year if publicacao else hoje_local().year
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext('numeracao_finep'))")
+    cur.execute(
+        r"""SELECT COALESCE(max(substring(codigo FROM '^FINEP-(\d+)/')::int), 0)
+           FROM editais WHERE codigo ~ %s""",
+        (rf"^{PREFIXO_FINEP}-\d+/{ano}$",),
+    )
+    return f"{PREFIXO_FINEP}-{cur.fetchone()[0] + 1:02d}/{ano}"
+
+
+def listar_editais_do_participante(conn, usuario_id):
+    """Editais dos projetos de que o usuário participa (pesquisadores externos só veem estes)."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """SELECT * FROM editais e
+               WHERE NOT e.em_triagem AND e.id IN (
+                   SELECT p.edital_id FROM projetos p WHERE p.solicitante_id = %(u)s
+                   UNION
+                   SELECT p.edital_id FROM projetos p
+                   JOIN projeto_membros pm ON pm.projeto_id = p.id WHERE pm.usuario_id = %(u)s
+               )
+               ORDER BY e.id DESC""",
+            {"u": usuario_id},
+        )
+        return [com_prazos(e) for e in cur.fetchall()]
+
+
+def usuario_participa_do_edital(conn, edital_id, usuario_id) -> bool:
+    """Se o usuário é solicitante ou membro de algum projeto do edital."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT 1 FROM projetos p
+               LEFT JOIN projeto_membros pm ON pm.projeto_id = p.id AND pm.usuario_id = %(u)s
+               WHERE p.edital_id = %(e)s AND (p.solicitante_id = %(u)s OR pm.id IS NOT NULL)
+               LIMIT 1""",
+            {"e": edital_id, "u": usuario_id},
+        )
+        return cur.fetchone() is not None
+
+
+def ids_projetos_do_participante(conn, usuario_id) -> set:
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT id FROM projetos WHERE solicitante_id = %(u)s
+               UNION
+               SELECT projeto_id FROM projeto_membros WHERE usuario_id = %(u)s""",
+            {"u": usuario_id},
+        )
+        return {linha[0] for linha in cur.fetchall()}
 
 
 def listar_editais(conn, tags=None):
@@ -233,8 +293,9 @@ def buscar_edital(conn, edital_id):
 _SQL_ARQUIVOS_DE_PROJETOS = """
     SELECT caminho_arquivo FROM projeto_arquivos WHERE projeto_id = ANY(%(ids)s)
     UNION ALL
-    SELECT anexo_caminho FROM projeto_historico
-     WHERE projeto_id = ANY(%(ids)s) AND anexo_caminho IS NOT NULL
+    SELECT a.caminho_arquivo FROM projeto_historico_anexos a
+      JOIN projeto_historico h ON h.id = a.historico_id
+     WHERE h.projeto_id = ANY(%(ids)s)
 """
 
 
@@ -435,6 +496,30 @@ def decidir_triagem(conn, edital_id, aceitar: bool, motivo=None):
     return linha[0] if linha else None
 
 
+def salvar_curadoria(conn, edital_id, dados: dict):
+    """Grava o formulário de curadoria de um edital em triagem. Retorna o que foi
+    gravado, ou None se o edital não está em triagem."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE editais SET curadoria = %s WHERE id = %s AND em_triagem RETURNING curadoria",
+            (Json(dados), edital_id),
+        )
+        linha = cur.fetchone()
+    conn.commit()
+    return linha[0] if linha else None
+
+
+def salvar_curadoria_ia(conn, edital_id, avaliacao: dict):
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE editais SET curadoria_ia = %s, curadoria_ia_em = now() WHERE id = %s RETURNING id",
+            (Json(avaliacao), edital_id),
+        )
+        linha = cur.fetchone()
+    conn.commit()
+    return linha is not None
+
+
 def desarquivar_edital_triagem(conn, edital_id):
     """Devolve um edital descartado para a triagem, para ser revisado de novo."""
     with conn.cursor() as cur:
@@ -505,6 +590,18 @@ def criar_usuario(conn, email, senha_hash, tags, cargo="COLABORADOR", nome=None)
     conn.commit()
     return novo_id
 
+def criar_pesquisador_externo(conn, nome, email, senha_hash, instituicao, cadastrado_por):
+    """Insere o pesquisador externo SEM confirmar a transação: quem chama faz o
+    commit depois de enviar o e-mail com a senha (ou o rollback, se o envio falhar)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO usuarios (email, senha_hash, tag, cargo, nome, instituicao, cadastrado_por)
+               VALUES (%s, %s, '{}', 'PESQUISADOR_EXTERNO', %s, %s, %s) RETURNING id""",
+            (email, senha_hash, nome, instituicao, cadastrado_por),
+        )
+        return cur.fetchone()[0]
+
+
 def atualizar_foto_perfil(conn, usuario_id, caminho_arquivo):
     with conn.cursor() as cur:
         cur.execute(
@@ -558,7 +655,7 @@ def atualizar_areas_usuario(conn, usuario_id, areas):
 def buscar_usuarios_por_nome(conn, termo):
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "SELECT id, nome FROM usuarios WHERE nome ILIKE %s ORDER BY nome LIMIT 10",
+            "SELECT id, nome, cargo, instituicao FROM usuarios WHERE nome ILIKE %s ORDER BY nome LIMIT 10",
             (f"%{termo}%",),
         )
         return cur.fetchall()
@@ -643,6 +740,23 @@ def criar_projeto(conn, projeto, membros=(), salvar_arquivos=None):
                     cur, [usuario_id], novo_id,
                     f"**{nome_solicitante}** adicionou você à equipe do projeto **{projeto['nome']}**.",
                     "equipe",
+                )
+
+            # os gerentes avaliam o projeto: ficam sabendo na hora, não só quando atrasa
+            cur.execute("SELECT titulo, codigo FROM editais WHERE id = %s", (projeto["edital_id"],))
+            edital = cur.fetchone() or {}
+            referencia = f"Edital N° {edital['codigo']}" if edital.get("codigo") else f"edital {edital.get('titulo', '')}"
+            _notificar_projeto(
+                cur, [g for g in _todos_gerentes(cur) if g != solicitante_id], novo_id,
+                f"**{nome_solicitante}** submeteu o projeto **{projeto['nome']}** ({referencia}). "
+                f"O prazo para avaliar é de {DIAS_PARA_AVALIACAO} dias.",
+                "projeto_submetido",
+            )
+            if projeto["coordenador_id"] != solicitante_id:
+                _notificar_projeto(
+                    cur, [projeto["coordenador_id"]], novo_id,
+                    f"**{nome_solicitante}** indicou você como coordenador do projeto **{projeto['nome']}**.",
+                    "coordenador",
                 )
 
             if salvar_arquivos is not None:
@@ -766,10 +880,22 @@ def atualizar_projeto(conn, projeto_id, dados):
 
     try:
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute("SELECT status FROM projetos WHERE id = %s FOR UPDATE", (projeto_id,))
+            cur.execute("SELECT status, coordenador_id FROM projetos WHERE id = %s FOR UPDATE", (projeto_id,))
             antes = cur.fetchone()
             cur.execute(sql, atualizacoes)
             projeto = cur.fetchone()
+
+            novo_coordenador = atualizacoes.get("coordenador_id")
+            if (
+                projeto and antes and novo_coordenador
+                and novo_coordenador != antes["coordenador_id"] and novo_coordenador != usuario_id_ator
+            ):
+                _notificar_projeto(
+                    cur, [novo_coordenador], projeto_id,
+                    f"**{_nome_usuario(cur, usuario_id_ator, 'Alguém')}** indicou você como coordenador "
+                    f"do projeto **{projeto['nome']}**.",
+                    "coordenador",
+                )
 
             novo_status = atualizacoes.get("status")
             if projeto and antes and novo_status and novo_status != antes["status"]:
@@ -825,17 +951,6 @@ def _equipe(cur, projeto_id, excluir=None):
     return sorted(i for i in ids if i != excluir)
 
 
-def _gerentes_envolvidos(cur, projeto_id):
-    """Gerentes que já agiram no projeto (comentaram, responderam ou mudaram o status)."""
-    cur.execute(
-        """SELECT DISTINCT u.id FROM projeto_historico h
-           JOIN usuarios u ON u.id = h.usuario_id
-           WHERE h.projeto_id = %s AND u.cargo = 'GERENTE'""",
-        (projeto_id,),
-    )
-    return [r["id"] if isinstance(r, dict) else r[0] for r in cur.fetchall()]
-
-
 def _todos_gerentes(cur):
     cur.execute("SELECT id FROM usuarios WHERE cargo = 'GERENTE'")
     return [r["id"] if isinstance(r, dict) else r[0] for r in cur.fetchall()]
@@ -850,13 +965,23 @@ def _notificar_projeto(cur, usuario_ids, projeto_id, mensagem, tipo, link=None):
         )
 
 
-def deletar_projeto(conn, projeto_id):
+def deletar_projeto(conn, projeto_id, ator_id=None):
     """Apaga o projeto. O banco apaga em cascata membros, arquivos, histórico e
-    notificações.
+    notificações. A equipe (menos quem excluiu) recebe um aviso sem vínculo com o
+    projeto, que deixa de existir.
 
     Devolve (id, caminhos dos arquivos em disco que ficaram órfãos), ou (None, []).
     """
     with conn.cursor() as cur:
+        cur.execute("SELECT nome FROM projetos WHERE id = %s", (projeto_id,))
+        linha = cur.fetchone()
+        if linha:
+            nome_ator = _nome_usuario(cur, ator_id, "alguém")
+            for usuario_id in _equipe(cur, projeto_id, excluir=ator_id):
+                cur.execute(
+                    "INSERT INTO notificacoes (usuario_id, mensagem, tipo) VALUES (%s, %s, 'projeto_excluido')",
+                    (usuario_id, f"O projeto **{linha[0]}**, do qual você fazia parte, foi excluído por {nome_ator}."),
+                )
         cur.execute(_SQL_ARQUIVOS_DE_PROJETOS, {"ids": [projeto_id]})
         caminhos = [r[0] for r in cur.fetchall()]
         cur.execute("DELETE FROM projetos WHERE id = %s RETURNING id", (projeto_id,))
@@ -906,8 +1031,11 @@ def listar_membros(conn, projeto_id):
     """Equipe do projeto; o solicitante vem primeiro (eh_solicitante = true)."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """SELECT m.*, (m.usuario_id = p.solicitante_id) AS eh_solicitante
-               FROM projeto_membros m JOIN projetos p ON p.id = m.projeto_id
+            """SELECT m.*, (m.usuario_id = p.solicitante_id) AS eh_solicitante,
+                      u.cargo, u.instituicao
+               FROM projeto_membros m
+               JOIN projetos p ON p.id = m.projeto_id
+               LEFT JOIN usuarios u ON u.id = m.usuario_id
                WHERE m.projeto_id = %s
                ORDER BY (m.usuario_id = p.solicitante_id) DESC, m.id""",
             (projeto_id,),
@@ -926,15 +1054,28 @@ def buscar_membro(conn, projeto_id, membro_id):
         return cur.fetchone()
 
 
-def remover_membro(conn, projeto_id, membro_id):
-    with conn.cursor() as cur:
+def remover_membro(conn, projeto_id, membro_id, ator_id=None):
+    """Tira o integrante da equipe e avisa a pessoa (se não foi ela mesma que saiu)."""
+    with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "DELETE FROM projeto_membros WHERE id = %s AND projeto_id = %s RETURNING id",
+            """DELETE FROM projeto_membros m USING projetos p
+               WHERE m.id = %s AND m.projeto_id = %s AND p.id = m.projeto_id
+               RETURNING m.id, m.usuario_id, p.nome""",
             (membro_id, projeto_id),
         )
         linha = cur.fetchone()
+        if linha and linha["usuario_id"] != ator_id:
+            cur.execute("SELECT cargo FROM usuarios WHERE id = %s", (linha["usuario_id"],))
+            externo = (cur.fetchone() or {}).get("cargo") == "PESQUISADOR_EXTERNO"
+            _notificar_projeto(
+                cur, [linha["usuario_id"]], projeto_id,
+                f"**{_nome_usuario(cur, ator_id, 'Alguém')}** removeu você da equipe do projeto **{linha['nome']}**.",
+                "equipe_removido",
+                # pesquisador externo deixa de ter acesso ao projeto: a notificação não leva a ele
+                link="/perfil" if externo else None,
+            )
     conn.commit()
-    return linha[0] if linha else None
+    return linha["id"] if linha else None
 
 
 # ---------------------------------------------------------------------------
@@ -986,21 +1127,7 @@ def remover_arquivo(conn, projeto_id, arquivo_id):
 # Histórico do projeto (sub-recurso de projetos)
 # ---------------------------------------------------------------------------
 
-def listar_historico(conn, projeto_id: int):
-    with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(
-            """
-            SELECT h.id, h.projeto_id, h.tipo, h.mensagem, h.resposta_a_id, h.criado_em,
-                   h.anexo_nome, h.anexo_tamanho,
-                   u.id AS usuario_id, u.nome AS usuario_nome, u.cargo AS usuario_cargo
-            FROM projeto_historico h
-            LEFT JOIN usuarios u ON u.id = h.usuario_id
-            WHERE h.projeto_id = %s
-            ORDER BY h.criado_em ASC
-            """,
-            (projeto_id,)
-        )
-        return cur.fetchall()
+STATUS_ALTERACOES = "alteracoes_solicitadas"
 
 
 def _trecho(texto, limite=80):
@@ -1008,67 +1135,129 @@ def _trecho(texto, limite=80):
     return texto if len(texto) <= limite else texto[:limite - 1].rstrip() + "…"
 
 
-def criar_comentario(conn, projeto_id, usuario_id, mensagem, anexo_nome=None, anexo_caminho=None, anexo_tamanho=None):
-    """Grava o comentário e avisa a equipe e os gerentes que acompanham o projeto
-    (se nenhum gerente agiu ainda no projeto e quem comenta é da equipe, avisa todos
-    os gerentes, que são quem avalia)."""
+def listar_historico(conn, projeto_id: int, com_mensagens: bool = True):
+    """Eventos, solicitações de alteração e reenvios, com os anexos de cada item.
+    Sem `com_mensagens` (quem não é da equipe nem gerente), só os eventos."""
+    tipos = ("evento", "solicitacao", "reenvio") if com_mensagens else ("evento",)
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem, anexo_nome, anexo_caminho, anexo_tamanho)
-               VALUES (%s, 'comentario', %s, %s, %s, %s, %s) RETURNING id, criado_em""",
-            (projeto_id, usuario_id, mensagem, anexo_nome, anexo_caminho, anexo_tamanho)
+            """
+            SELECT h.id, h.projeto_id, h.tipo, h.mensagem, h.criado_em,
+                   u.id AS usuario_id, u.nome AS usuario_nome, u.cargo AS usuario_cargo,
+                   COALESCE(
+                       (SELECT json_agg(json_build_object('id', a.id, 'nome_arquivo', a.nome_arquivo,
+                                                          'tamanho_bytes', a.tamanho_bytes) ORDER BY a.id)
+                          FROM projeto_historico_anexos a WHERE a.historico_id = h.id),
+                       '[]'::json) AS anexos
+            FROM projeto_historico h
+            LEFT JOIN usuarios u ON u.id = h.usuario_id
+            WHERE h.projeto_id = %s AND h.tipo = ANY(%s)
+            ORDER BY h.criado_em ASC, h.id ASC
+            """,
+            (projeto_id, list(tipos)),
         )
-        resultado = cur.fetchone()
-
-        cur.execute("SELECT nome FROM projetos WHERE id = %s", (projeto_id,))
-        nome_projeto = cur.fetchone()["nome"]
-        autor = _nome_usuario(cur, usuario_id, "Alguém")
-        gerentes = [g for g in _gerentes_envolvidos(cur, projeto_id) if g != usuario_id]
-        if not gerentes and usuario_id not in _todos_gerentes(cur):
-            gerentes = _todos_gerentes(cur)
-        destinatarios = [u for u in _equipe(cur, projeto_id) + gerentes if u != usuario_id]
-        _notificar_projeto(
-            cur, destinatarios, projeto_id,
-            f"**{autor}** comentou no projeto **{nome_projeto}**: \"{_trecho(mensagem)}\"", "comentario",
-        )
-    conn.commit()
-    return resultado
+        return cur.fetchall()
 
 
-def criar_resposta(conn, projeto_id, usuario_id, comentario_id, mensagem, anexo_nome=None, anexo_caminho=None, anexo_tamanho=None):
-    """Grava a resposta e avisa quem fez o comentário e a equipe do projeto."""
-    with conn.cursor(row_factory=dict_row) as cur:
+def _gravar_item_historico(cur, projeto_id, tipo, usuario_id, mensagem, anexos):
+    cur.execute(
+        """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem)
+           VALUES (%s, %s, %s, %s) RETURNING id, criado_em""",
+        (projeto_id, tipo, usuario_id, mensagem),
+    )
+    item = cur.fetchone()
+    for nome, caminho, tamanho in anexos:
         cur.execute(
-            """INSERT INTO projeto_historico (projeto_id, tipo, usuario_id, mensagem, resposta_a_id, anexo_nome, anexo_caminho, anexo_tamanho)
-               VALUES (%s, 'resposta', %s, %s, %s, %s, %s, %s) RETURNING id, criado_em""",
-            (projeto_id, usuario_id, mensagem, comentario_id, anexo_nome, anexo_caminho, anexo_tamanho)
+            """INSERT INTO projeto_historico_anexos (historico_id, nome_arquivo, caminho_arquivo, tamanho_bytes)
+               VALUES (%s, %s, %s, %s)""",
+            (item["id"], nome, caminho, tamanho),
         )
-        resultado = cur.fetchone()
+    return item
 
-        cur.execute("SELECT nome FROM projetos WHERE id = %s", (projeto_id,))
-        nome_projeto = cur.fetchone()["nome"]
-        cur.execute("SELECT usuario_id FROM projeto_historico WHERE id = %s", (comentario_id,))
-        linha = cur.fetchone()
-        autor_comentario = linha["usuario_id"] if linha else None
-        autor = _nome_usuario(cur, usuario_id, "Alguém")
-        if autor_comentario and autor_comentario != usuario_id:
-            _notificar_projeto(
-                cur, [autor_comentario], projeto_id,
-                f"**{autor}** respondeu ao seu comentário no projeto **{nome_projeto}**: \"{_trecho(mensagem)}\"",
-                "resposta",
+
+class SituacaoInvalida(Exception):
+    """O projeto não está na situação que a ação exige (ex.: já foi decidido)."""
+
+
+def solicitar_alteracoes(conn, projeto_id, gerente_id, mensagem, salvar_anexos):
+    """O gerente pede alterações: grava a solicitação (com anexos), muda a situação
+    para 'alteracoes_solicitadas' e avisa a equipe. `salvar_anexos(item_id)` grava
+    os arquivos em disco e devolve [(nome, caminho, tamanho)]. Tudo ou nada."""
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("SELECT id, nome, status FROM projetos WHERE id = %s FOR UPDATE", (projeto_id,))
+            projeto = cur.fetchone()
+            if projeto is None:
+                raise LookupError("Projeto não encontrado")
+            if projeto["status"] != "pendente":
+                raise SituacaoInvalida("Só é possível solicitar alterações em projetos pendentes.")
+            item = _gravar_item_historico(cur, projeto_id, "solicitacao", gerente_id, mensagem, salvar_anexos())
+            cur.execute(
+                "UPDATE projetos SET status = %s, motivo_arquivamento = NULL WHERE id = %s",
+                (STATUS_ALTERACOES, projeto_id),
             )
-        _notificar_projeto(
-            cur, [u for u in _equipe(cur, projeto_id) if u not in (usuario_id, autor_comentario)], projeto_id,
-            f"**{autor}** respondeu a um comentário no projeto **{nome_projeto}**: \"{_trecho(mensagem)}\"",
-            "resposta",
-        )
-    conn.commit()
-    return resultado
+            autor = _nome_usuario(cur, gerente_id)
+            _notificar_projeto(
+                cur, _equipe(cur, projeto_id, excluir=gerente_id), projeto_id,
+                f"**{autor}** solicitou alterações no projeto **{projeto['nome']}**: \"{_trecho(mensagem)}\"",
+                "solicitacao_alteracao",
+            )
+        conn.commit()
+        return item
+    except Exception:
+        conn.rollback()
+        raise
 
 
-def buscar_item_historico(conn, item_id: int):
+def reenviar_projeto(conn, projeto_id, usuario_id, mensagem, salvar_anexos):
+    """A equipe submete o projeto de novo depois das alterações: grava o reenvio
+    (mensagem opcional e anexos), volta para 'pendente' com novo prazo de avaliação
+    e avisa os gerentes que pediram as alterações (ou todos, se não houver)."""
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("SELECT id, nome, status FROM projetos WHERE id = %s FOR UPDATE", (projeto_id,))
+            projeto = cur.fetchone()
+            if projeto is None:
+                raise LookupError("Projeto não encontrado")
+            if projeto["status"] != STATUS_ALTERACOES:
+                raise SituacaoInvalida("Este projeto não está aguardando alterações.")
+            autor = _nome_usuario(cur, usuario_id, "Alguém")
+            item = _gravar_item_historico(
+                cur, projeto_id, "reenvio", usuario_id, mensagem or "", salvar_anexos()
+            )
+            cur.execute(
+                """UPDATE projetos SET status = 'pendente', submetido_em = now(),
+                          alerta_avaliacao_enviado = FALSE
+                   WHERE id = %s""",
+                (projeto_id,),
+            )
+            cur.execute(
+                """SELECT DISTINCT usuario_id FROM projeto_historico
+                   WHERE projeto_id = %s AND tipo = 'solicitacao' AND usuario_id IS NOT NULL""",
+                (projeto_id,),
+            )
+            gerentes = [r["usuario_id"] for r in cur.fetchall()] or _todos_gerentes(cur)
+            texto = f"**{autor}** submeteu novamente o projeto **{projeto['nome']}** com as alterações solicitadas."
+            if mensagem:
+                texto += f" \"{_trecho(mensagem)}\""
+            destinatarios = [u for u in gerentes + _equipe(cur, projeto_id) if u != usuario_id]
+            _notificar_projeto(cur, destinatarios, projeto_id, texto, "reenvio_projeto")
+        conn.commit()
+        return item
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def buscar_anexo_historico(conn, anexo_id: int):
+    """Anexo de uma solicitação/reenvio, com o projeto a que pertence."""
     with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("SELECT * FROM projeto_historico WHERE id = %s", (item_id,))
+        cur.execute(
+            """SELECT a.*, h.projeto_id FROM projeto_historico_anexos a
+               JOIN projeto_historico h ON h.id = a.historico_id
+               WHERE a.id = %s""",
+            (anexo_id,),
+        )
         return cur.fetchone()
 
 
@@ -1085,18 +1274,6 @@ def usuario_participa_do_projeto(conn, projeto_id: int, usuario_id: int) -> bool
         )
         return cur.fetchone() is not None
 
-
-def excluir_item_historico(conn, projeto_id: int, item_id: int):
-    with conn.cursor() as cur:
-        cur.execute(
-            """DELETE FROM projeto_historico
-               WHERE id = %s AND projeto_id = %s AND tipo IN ('comentario', 'resposta')
-               RETURNING id""",
-            (item_id, projeto_id)
-        )
-        linha = cur.fetchone()
-    conn.commit()
-    return linha[0] if linha else None
 
 # ---------------------------------------------------------------------------
 # Notificações
@@ -1224,8 +1401,8 @@ def alertar_avaliacoes_atrasadas(conn):
         cur.execute(
             f"""SELECT id, nome FROM projetos
                 WHERE status = 'pendente' AND NOT alerta_avaliacao_enviado
-                  AND criado_em + interval '{DIAS_PARA_AVALIACAO} days' < now()
-                ORDER BY criado_em
+                  AND submetido_em + interval '{DIAS_PARA_AVALIACAO} days' < now()
+                ORDER BY submetido_em
                 FOR UPDATE SKIP LOCKED"""
         )
         atrasados = cur.fetchall()
@@ -1365,13 +1542,14 @@ def dados_dashboard(conn):
         projetos = _um(cur, f"""
             SELECT COUNT(*)                                     AS total,
                    COUNT(*) FILTER (WHERE status = 'pendente')  AS pendentes,
+                   COUNT(*) FILTER (WHERE status = 'alteracoes_solicitadas') AS em_alteracao,
                    COUNT(*) FILTER (WHERE status = 'aprovado')  AS aprovados,
                    COUNT(*) FILTER (WHERE status = 'arquivado') AS arquivados,
                    COALESCE(SUM(valor), 0)                      AS valor_total,
                    COUNT(valor)                                 AS com_valor,
                    AVG(valor)                                   AS valor_medio,
                    COUNT(*) FILTER (WHERE status = 'pendente'
-                       AND criado_em + interval '{DIAS_PARA_AVALIACAO} days' < now()) AS avaliacoes_atrasadas
+                       AND submetido_em + interval '{DIAS_PARA_AVALIACAO} days' < now()) AS avaliacoes_atrasadas
             FROM projetos
         """)
 
@@ -1745,6 +1923,73 @@ def notificar(conn, usuario_ids, mensagem, link=None, tipo=None, edital_id=None)
                 (usuario_id, mensagem, tipo, link, edital_id),
             )
     conn.commit()
+
+
+def ids_equipes_do_edital(conn, edital_id):
+    """Solicitantes e membros dos projetos de um edital (para avisos sobre o edital)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT solicitante_id FROM projetos WHERE edital_id = %(e)s
+               UNION
+               SELECT pm.usuario_id FROM projeto_membros pm
+               JOIN projetos p ON p.id = pm.projeto_id WHERE p.edital_id = %(e)s""",
+            {"e": edital_id},
+        )
+        return [r[0] for r in cur.fetchall() if r[0] is not None]
+
+
+DIAS_LEMBRETE_PRAZO = 3
+
+
+def lembrar_prazos_de_submissao(conn):
+    """Avisa quem tem interesse nas áreas de um edital que o prazo de submissão
+    (o menor entre o interno e o oficial) termina em até 3 dias. Quem já está num
+    projeto do edital não recebe. Cada edital gera o lembrete uma vez.
+    Devolve quantos editais foram lembrados."""
+    hoje = hoje_local()
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            f"""SELECT id, titulo, codigo, tags, prazo FROM (
+                    SELECT id, titulo, codigo, tags,
+                           LEAST((aceito_em AT TIME ZONE %(fuso)s)::date + {DIAS_PARA_SUBMISSAO}, prazo_final) AS prazo
+                    FROM editais
+                    WHERE NOT em_triagem AND NOT isarquivado AND NOT lembrete_prazo_enviado
+                      AND aceito_em IS NOT NULL
+                    FOR UPDATE SKIP LOCKED
+                ) e
+                WHERE prazo BETWEEN %(hoje)s AND %(hoje)s + {DIAS_LEMBRETE_PRAZO}""",
+            {"fuso": FUSO_HORARIO.key, "hoje": hoje},
+        )
+        editais = cur.fetchall()
+        for edital in editais:
+            tags = edital["tags"] if isinstance(edital["tags"], list) else []
+            if tags:
+                cur.execute(
+                    """SELECT u.id FROM usuarios u
+                       WHERE u.cargo IN ('GERENTE', 'COLABORADOR') AND u.tag && %(tags)s::text[]
+                         AND NOT EXISTS (
+                             SELECT 1 FROM projetos p
+                             LEFT JOIN projeto_membros pm ON pm.projeto_id = p.id AND pm.usuario_id = u.id
+                             WHERE p.edital_id = %(e)s AND (p.solicitante_id = u.id OR pm.id IS NOT NULL)
+                         )""",
+                    {"tags": tags, "e": edital["id"]},
+                )
+                faltam = (edital["prazo"] - hoje).days
+                quando = "termina hoje" if faltam == 0 else "termina amanhã" if faltam == 1 else f"termina em {faltam} dias"
+                nome = f"Edital N° {edital['codigo']}" if edital.get("codigo") else edital["titulo"]
+                mensagem = (
+                    f"O prazo para submeter projetos ao **{nome}** {quando} "
+                    f"({edital['prazo']:%d/%m/%Y})."
+                )
+                for (usuario_id,) in [(r["id"],) for r in cur.fetchall()]:
+                    cur.execute(
+                        """INSERT INTO notificacoes (usuario_id, mensagem, tipo, link, edital_id)
+                           VALUES (%s, %s, 'prazo_submissao', %s, %s)""",
+                        (usuario_id, mensagem, f"/editais/{edital['id']}", edital["id"]),
+                    )
+            cur.execute("UPDATE editais SET lembrete_prazo_enviado = TRUE WHERE id = %s", (edital["id"],))
+    conn.commit()
+    return len(editais)
 
 
 def ids_gerentes(conn):

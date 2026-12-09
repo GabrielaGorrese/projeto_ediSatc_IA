@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import useTitulo from "../hooks/useTitulo.js";
 import { apiFetch } from "../api/client.js";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import IdentificacaoEdital from "../components/IdentificacaoEdital.jsx";
 import { CabecalhoPagina } from "../components/Secao.jsx";
@@ -41,7 +41,7 @@ export default function EditarProjeto() {
           repasseRecurso: p.repasse_recurso || "",
           ods: p.ods || [],
           areasInteresse: p.areas_interesse || [],
-          equipe: membros.map((m) => ({ id: m.id, usuario_id: m.usuario_id, nome: m.nome, eh_solicitante: m.eh_solicitante })),
+          equipe: membros.map((m) => ({ id: m.id, usuario_id: m.usuario_id, nome: m.nome, eh_solicitante: m.eh_solicitante, cargo: m.cargo, instituicao: m.instituicao })),
           arquivos,
         });
       } catch (err) {
@@ -80,10 +80,7 @@ export default function EditarProjeto() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 pt-6 pb-6 sm:px-8 has-[.rodape-fixo]:pb-0">
-        <Header modo="voltar" voltarPara={`/projetos/${id}`} />
+    <LayoutPagina cabecalho={<Header modo="voltar" voltarPara={`/projetos/${id}`} faixa />}>
 
         {!inicial && !erro && <EsqueletoPagina secoes={3} />}
         {erro && <p className="mt-12 text-center text-red-600">{erro}</p>}
@@ -101,7 +98,6 @@ export default function EditarProjeto() {
             />
           </>
         )}
-      </main>
-    </div>
+      </LayoutPagina>
   );
 }

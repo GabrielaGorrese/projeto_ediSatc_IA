@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { apiFetch } from "../api/client.js";
 import { BOTAO } from "./Secao.jsx";
 import { erroSenha } from "../constants/senha.js";
+import { AREAS_INTERESSE } from "../constants/projeto.js";
+import SeletorChips from "./SeletorChips.jsx";
+import { CARGO_EXTERNO } from "../constants/cargos.js";
 
 const CAMPO =
   "mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-texto outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30";
@@ -19,11 +22,12 @@ function Campo({ id, rotulo, ajuda, children }) {
   );
 }
 
-// Edição dos dados do próprio usuário: nome, e-mail e senha.
+// Edição dos dados do próprio usuário: nome, e-mail, áreas de interesse e senha.
 // Trocar o e-mail ou a senha pede a senha atual.
 export default function EditarPerfilModal({ aberto, usuario, aoFechar, aoSalvar }) {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
+  const [areas, setAreas] = useState([]);
   const [trocarSenha, setTrocarSenha] = useState(false);
   const [novaSenha, setNovaSenha] = useState("");
   const [confirmacao, setConfirmacao] = useState("");
@@ -35,6 +39,7 @@ export default function EditarPerfilModal({ aberto, usuario, aoFechar, aoSalvar 
     if (!aberto) return;
     setNome(usuario.nome ?? "");
     setEmail(usuario.email ?? "");
+    setAreas(usuario.tag ?? []);
     setTrocarSenha(false);
     setNovaSenha("");
     setConfirmacao("");
@@ -49,16 +54,27 @@ export default function EditarPerfilModal({ aberto, usuario, aoFechar, aoSalvar 
     return () => document.removeEventListener("keydown", fechar);
   }, [aberto, salvando, aoFechar]);
 
+  // áreas antigas que não estão mais na lista padrão continuam selecionáveis
+  const opcoesAreas = useMemo(
+    () => [...new Set([...AREAS_INTERESSE, ...(usuario?.tag ?? [])])].map((a) => ({ valor: a, label: a })),
+    [usuario]
+  );
+
   if (!aberto) return null;
 
+  const areasAtuais = usuario.tag ?? [];
+  const areasMudaram =
+    areas.length !== areasAtuais.length || areas.some((a) => !areasAtuais.includes(a));
+  const dadosMudaram = nome.trim() !== (usuario.nome ?? "") || email.trim() !== (usuario.email ?? "");
   const emailMudou = email.trim() !== (usuario.email ?? "");
   const pedeSenhaAtual = emailMudou || trocarSenha;
-  const semMudanca = nome.trim() === (usuario.nome ?? "") && !emailMudou && !trocarSenha;
+  const semMudanca = !dadosMudaram && !trocarSenha && !areasMudaram;
 
   async function salvar(e) {
     e.preventDefault();
     setErro("");
     if (!nome.trim()) return setErro("Informe o seu nome.");
+    if (areasMudaram && areas.length === 0) return setErro("Escolha pelo menos uma área de interesse.");
     if (trocarSenha) {
       const problema = erroSenha(novaSenha);
       if (problema) return setErro(problema);
@@ -68,16 +84,27 @@ export default function EditarPerfilModal({ aberto, usuario, aoFechar, aoSalvar 
 
     setSalvando(true);
     try {
-      const atualizado = await apiFetch(`/usuarios/${usuario.id}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          nome: nome.trim(),
-          email: email.trim(),
-          ...(pedeSenhaAtual && { senha_atual: senhaAtual }),
-          ...(trocarSenha && { nova_senha: novaSenha }),
-        }),
-      });
-      aoSalvar(atualizado, { senhaAlterada: trocarSenha });
+      let atualizado = { nome: usuario.nome, email: usuario.email };
+      if (dadosMudaram || trocarSenha) {
+        atualizado = await apiFetch(`/usuarios/${usuario.id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            nome: nome.trim(),
+            email: email.trim(),
+            ...(pedeSenhaAtual && { senha_atual: senhaAtual }),
+            ...(trocarSenha && { nova_senha: novaSenha }),
+          }),
+        });
+      }
+      let tag = areasAtuais;
+      if (areasMudaram) {
+        const res = await apiFetch(`/usuarios/${usuario.id}/areas`, {
+          method: "PUT",
+          body: JSON.stringify({ tag: areas }),
+        });
+        tag = res.tag;
+      }
+      aoSalvar({ ...atualizado, tag }, { senhaAlterada: trocarSenha });
     } catch (err) {
       setErro(err.message || "Não foi possível salvar as alterações.");
     } finally {
@@ -96,7 +123,7 @@ export default function EditarPerfilModal({ aberto, usuario, aoFechar, aoSalvar 
         aria-labelledby="editar-perfil-titulo"
         onSubmit={salvar}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id="editar-perfil-titulo" className="text-lg font-bold text-texto">
@@ -128,6 +155,17 @@ export default function EditarPerfilModal({ aberto, usuario, aoFechar, aoSalvar 
               className={CAMPO}
             />
           </Campo>
+
+          {/* pesquisadores externos não recebem avisos de novos editais */}
+          {usuario.cargo !== CARGO_EXTERNO && (
+          <div>
+            <p className="text-sm font-semibold text-texto">Áreas de interesse</p>
+            <p className="mb-2 mt-0.5 text-xs text-gray-500">
+              Você é avisado quando um edital destas áreas é publicado.
+            </p>
+            <SeletorChips opcoes={opcoesAreas} selecionados={areas} onChange={setAreas} />
+          </div>
+          )}
 
           {trocarSenha ? (
             <div className="space-y-4 rounded-lg border border-borda bg-cinza p-4">

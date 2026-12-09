@@ -79,13 +79,13 @@ export function EsqueletoPainel() {
   return (
     <Carregando>
       <div className="space-y-6">
-        <Esqueleto className="h-44 rounded-2xl" />
+        <Esqueleto className="h-44 rounded-xl" />
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           {Array.from({ length: 4 }, (_, i) => (
-            <Esqueleto key={i} className="h-40 rounded-2xl" />
+            <Esqueleto key={i} className="h-40 rounded-xl" />
           ))}
         </div>
-        <Esqueleto className="h-64 rounded-2xl" />
+        <Esqueleto className="h-64 rounded-xl" />
       </div>
     </Carregando>
   );

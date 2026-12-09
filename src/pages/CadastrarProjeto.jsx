@@ -2,10 +2,9 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import useTitulo from "../hooks/useTitulo.js";
 import { apiFetch, usuarioAtual } from "../api/client.js";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
-import AvisoPrazoSubmissao from "../components/AvisoPrazoSubmissao.jsx";
-import IdentificacaoEdital from "../components/IdentificacaoEdital.jsx";
+import CabecalhoEdital from "../components/CabecalhoEdital.jsx";
 import { CabecalhoPagina } from "../components/Secao.jsx";
 import { EsqueletoPagina } from "../components/Esqueleto.jsx";
 import FormularioProjeto from "../components/projeto/FormularioProjeto.jsx";
@@ -44,20 +43,15 @@ export default function CadastrarProjeto() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 pt-6 pb-6 sm:px-8 has-[.rodape-fixo]:pb-0">
-        <Header modo="voltar" voltarPara={`/editais/${id}`} />
+    <LayoutPagina cabecalho={<Header modo="voltar" voltarPara={`/editais/${id}`} faixa />}>
 
         {carregando && <EsqueletoPagina secoes={3} />}
         {erro && <p className="mt-12 text-center text-red-600">{erro}</p>}
 
         {edital && (
           <>
-            <IdentificacaoEdital edital={edital} variante="pagina" className="mb-6" />
-            <CabecalhoPagina titulo="Cadastrar projeto">
-              <AvisoPrazoSubmissao edital={edital} detalhado className="mt-4 w-fit text-sm" />
-            </CabecalhoPagina>
+            <CabecalhoEdital edital={edital} />
+            <CabecalhoPagina titulo="Cadastrar projeto" className="mt-8 border-t border-borda pt-8" />
             <FormularioProjeto
               inicial={{
                 // quem cadastra é o solicitante e já faz parte da equipe
@@ -70,7 +64,6 @@ export default function CadastrarProjeto() {
             />
           </>
         )}
-      </main>
-    </div>
+      </LayoutPagina>
   );
 }

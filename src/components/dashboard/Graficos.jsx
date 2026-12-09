@@ -1,16 +1,16 @@
 import { useRef, useState } from "react";
 
 // Componentes de gráfico do dashboard, feitos em HTML/CSS (sem biblioteca).
-// Paleta validada (scripts do guia de data-viz): série única em verde; duas séries
-// em verde + azul; status de projeto em verde/âmbar/cinza, sempre com legenda,
+// Paleta: série única em verde; duas séries em verde-escuro + verde-claro
+// (mesma família da marca, com contraste de claridade entre elas); status de projeto em verde/âmbar/cinza, sempre com legenda,
 // rótulos e tooltip, para a cor nunca ser o único canal.
 export const CORES = {
   serie1: "#348953",
-  serie2: "#257de0",
+  serie2: "#9fcfad",
   aprovado: "#348953",
   pendente: "#f2a600",
   arquivado: "#a4a4a4",
-  grade: "#e7e7e7",
+  grade: "#dde3dc",
   eixo: "#c2c2c2",
 };
 
@@ -544,7 +544,7 @@ export function Rosca({ fatias, rotuloTotal = "total", mostrarTotal = true, tama
         <Tooltip tip={tip} />
       </div>
 
-      <ul className="w-full space-y-3 sm:max-w-xs">
+      <ul className="w-full space-y-2 sm:max-w-xs">
         {fatias.map((f) => (
           <li
             key={f.nome}

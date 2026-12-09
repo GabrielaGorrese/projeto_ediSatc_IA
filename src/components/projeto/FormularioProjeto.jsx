@@ -1,9 +1,20 @@
 import { useRef, useState } from "react";
-import { UserIcon, PlusIcon, XMarkIcon, PaperClipIcon } from "@heroicons/react/24/solid";
+import { UserIcon, PlusIcon, XMarkIcon, PaperClipIcon, GlobeAltIcon } from "@heroicons/react/24/solid";
+import {
+  IdentificationIcon as IconeIdentificacao,
+  CalendarDaysIcon as IconePrazos,
+  DocumentTextIcon as IconeEscopo,
+  TagIcon as IconeClassificacao,
+  UserGroupIcon as IconeEquipe,
+  PaperClipIcon as IconeArquivos,
+} from "@heroicons/react/24/outline";
 import { API_URL } from "../../api/client.js";
 import Obrigatorio from "../Obrigatorio.jsx";
 import SeletorChips from "../SeletorChips.jsx";
 import useBuscaUsuarios from "../../hooks/useBuscaUsuarios.js";
+import { avisar } from "../Avisos.jsx";
+import { CARGO_EXTERNO } from "../../constants/cargos.js";
+import CadastroPesquisadorModal from "./CadastroPesquisadorModal.jsx";
 import { formatarTamanho, mascaraValor, numeroParaValor, valorParaNumero } from "../../utils/formato.js";
 import {
   REPASSE_RECURSO,
@@ -17,7 +28,8 @@ import {
 const INPUT =
   "mt-1 w-full rounded-md border border-borda bg-white px-3 py-2 text-sm text-texto outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30";
 const SECAO = "mt-6 rounded-xl border border-borda bg-cinza p-6";
-const TITULO_SECAO = "text-lg font-bold text-texto";
+const TITULO_SECAO = "flex items-center gap-2 text-lg text-primaria";
+const ICONE_TITULO = "h-5 w-5 shrink-0";
 const LABEL = "block text-sm font-semibold text-texto";
 
 /**
@@ -116,7 +128,7 @@ export default function FormularioProjeto({
   return (
     <form onSubmit={enviar}>
       <section className={SECAO}>
-        <h2 className={TITULO_SECAO}>Identificação</h2>
+        <h2 className={TITULO_SECAO}><IconeIdentificacao className={ICONE_TITULO} aria-hidden="true" />Identificação</h2>
         <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
           <div className="md:col-span-2">
             <label htmlFor="campo-nome" className={LABEL}>
@@ -144,7 +156,7 @@ export default function FormularioProjeto({
       </section>
 
       <section className={SECAO}>
-        <h2 className={TITULO_SECAO}>Prazos e recursos</h2>
+        <h2 className={TITULO_SECAO}><IconePrazos className={ICONE_TITULO} aria-hidden="true" />Prazos e recursos</h2>
         <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3">
           <div>
             <label htmlFor="campo-inicio" className={LABEL}>
@@ -219,7 +231,7 @@ export default function FormularioProjeto({
       </section>
 
       <section className={SECAO}>
-        <h2 className={TITULO_SECAO}>Escopo</h2>
+        <h2 className={TITULO_SECAO}><IconeEscopo className={ICONE_TITULO} aria-hidden="true" />Escopo</h2>
         <label htmlFor="campo-escopo" className="sr-only">Escopo</label>
         <textarea
           id="campo-escopo"
@@ -232,7 +244,7 @@ export default function FormularioProjeto({
       </section>
 
       <section className={SECAO}>
-        <h2 className={TITULO_SECAO}>Classificação</h2>
+        <h2 className={TITULO_SECAO}><IconeClassificacao className={ICONE_TITULO} aria-hidden="true" />Classificação</h2>
         <p className="mt-4 text-sm font-semibold text-texto">Objetivos de desenvolvimento sustentável</p>
         <p className="mb-2 text-xs text-gray-500">Escolha até {MAX_ODS} ODS da ONU.</p>
         <SeletorChips opcoes={OPCOES_ODS} selecionados={ods} onChange={setOds} maximo={MAX_ODS} />
@@ -249,17 +261,17 @@ export default function FormularioProjeto({
 
       <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
         <section className={SECAO}>
-          <h2 className={TITULO_SECAO}>Equipe executora</h2>
+          <h2 className={TITULO_SECAO}><IconeEquipe className={ICONE_TITULO} aria-hidden="true" />Equipe executora</h2>
           <EditorEquipe equipe={equipe} onChange={setEquipe} />
         </section>
 
         <section className={SECAO}>
-          <h2 className={TITULO_SECAO}>Arquivos</h2>
+          <h2 className={TITULO_SECAO}><IconeArquivos className={ICONE_TITULO} aria-hidden="true" />Arquivos</h2>
           <EditorArquivos arquivos={arquivos} onAdicionar={(novos) => setArquivosNovos((atual) => [...atual, ...novos])} />
         </section>
       </div>
 
-      <div className="rodape-fixo sticky bottom-0 z-20 -mx-5 mt-8 border-t border-borda bg-white px-5 py-4 sm:-mx-8 sm:px-8">
+      <div className="rodape-fixo sticky bottom-0 rounded-b-xl z-20 -mx-5 mt-8 border-t border-borda bg-white px-5 py-4 sm:-mx-8 sm:px-8">
         {erroEnvio && <p role="alert" className="mb-3 text-sm text-red-600">{erroEnvio}</p>}
         <div className="flex justify-end">
           <button
@@ -308,6 +320,16 @@ const Spinner = () => (
   </svg>
 );
 
+// "Pesquisador externo · Instituição", ao lado do nome de quem é de fora da SATC.
+function RotuloExterno({ instituicao }) {
+  return (
+    <span className="flex items-center gap-1 truncate text-xs text-gray-500">
+      <GlobeAltIcon className="h-3 w-3 shrink-0 text-icone" aria-hidden="true" />
+      Pesquisador externo{instituicao && ` · ${instituicao}`}
+    </span>
+  );
+}
+
 // Lista de sugestões de usuários (busca por nome).
 function Sugestoes({ texto, buscando, resultados, onEscolher, className }) {
   if (texto.trim().length < 2) return null;
@@ -324,7 +346,10 @@ function Sugestoes({ texto, buscando, resultados, onEscolher, className }) {
             className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-texto hover:bg-gray-100"
           >
             <Avatar usuarioId={u.id} nome={u.nome} tamanho="h-8 w-8" icone="h-4 w-4" />
-            <span className="truncate font-medium">{u.nome}</span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{u.nome}</span>
+              {u.cargo === CARGO_EXTERNO && <RotuloExterno instituicao={u.instituicao} />}
+            </span>
           </li>
         ))
       ) : (
@@ -389,6 +414,7 @@ function CampoCoordenador({ coordenador, onChange }) {
 function EditorEquipe({ equipe, onChange }) {
   const [texto, setTexto] = useState("");
   const [aberto, setAberto] = useState(false);
+  const [cadastrandoExterno, setCadastrandoExterno] = useState(false);
   const { resultados, buscando } = useBuscaUsuarios(
     aberto ? texto : "",
     equipe.map((m) => m.usuario_id)
@@ -406,10 +432,15 @@ function EditorEquipe({ equipe, onChange }) {
                 : "flex items-center justify-between rounded-md border border-borda bg-gray-50 px-3 py-2 text-sm text-texto"
             }
           >
-            <span className="flex items-center gap-2">
+            <span className="flex min-w-0 items-center gap-2">
               <Avatar usuarioId={membro.usuario_id} nome={membro.nome} />
-              {membro.nome}
-              {membro.eh_solicitante && <span className="text-xs">(solicitante)</span>}
+              <span className="min-w-0">
+                <span className="block truncate">
+                  {membro.nome}
+                  {membro.eh_solicitante && <span className="ml-1 text-xs">(solicitante)</span>}
+                </span>
+                {membro.cargo === CARGO_EXTERNO && <RotuloExterno instituicao={membro.instituicao} />}
+              </span>
             </span>
             {/* o solicitante sempre faz parte da equipe */}
             {!membro.eh_solicitante && (
@@ -426,8 +457,8 @@ function EditorEquipe({ equipe, onChange }) {
         ))}
       </ul>
 
-      <div className="relative mt-2 border-t border-borda pt-2">
-        <div className="relative">
+      <div className="relative mt-2 flex items-start gap-2 border-t border-borda pt-2">
+        <div className="relative flex-1">
           <input
             type="text"
             value={texto}
@@ -442,21 +473,45 @@ function EditorEquipe({ equipe, onChange }) {
             className="w-full rounded-md border border-borda px-2 py-1 pr-7 text-sm text-texto outline-none focus:border-primaria focus:ring-2 focus:ring-primaria/30"
           />
           {buscando && <Spinner />}
+          {aberto && (
+            <Sugestoes
+              texto={texto}
+              buscando={buscando}
+              resultados={resultados}
+              className="bottom-full mb-1"
+              onEscolher={(u) => {
+                onChange([...equipe, { usuario_id: u.id, nome: u.nome, cargo: u.cargo, instituicao: u.instituicao }]);
+                setTexto("");
+                setAberto(false);
+              }}
+            />
+          )}
         </div>
-        {aberto && (
-          <Sugestoes
-            texto={texto}
-            buscando={buscando}
-            resultados={resultados}
-            className="bottom-full mb-1"
-            onEscolher={(u) => {
-              onChange([...equipe, { usuario_id: u.id, nome: u.nome }]);
-              setTexto("");
-              setAberto(false);
-            }}
-          />
-        )}
+        <button
+          type="button"
+          onClick={() => setCadastrandoExterno(true)}
+          title="Cadastrar alguém de fora da SATC, que recebe a senha por e-mail"
+          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-primaria bg-white px-2 py-1 text-xs font-semibold text-primaria transition hover:bg-primaria/10"
+        >
+          <PlusIcon className="h-3.5 w-3.5" />
+          Pesquisador externo
+        </button>
       </div>
+
+      <CadastroPesquisadorModal
+        aberto={cadastrandoExterno}
+        nomeInicial={texto.trim()}
+        aoFechar={() => setCadastrandoExterno(false)}
+        aoCadastrar={(novo) => {
+          onChange([
+            ...equipe,
+            { usuario_id: novo.id, nome: novo.nome, cargo: novo.cargo, instituicao: novo.instituicao },
+          ]);
+          setTexto("");
+          setCadastrandoExterno(false);
+          avisar(`${novo.nome} foi cadastrado(a) e recebeu a senha em ${novo.email}. Salve o projeto para manter na equipe.`);
+        }}
+      />
     </div>
   );
 }

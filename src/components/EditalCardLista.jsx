@@ -124,7 +124,7 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
     <li className="flex items-center justify-between gap-2">
       <Link
         to={`/projetos/${projeto.id}`}
-        className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 cursor-pointer rounded-lg border border-borda bg-white px-3 py-2 shadow-sm hover:border-primaria hover:shadow-md transition"
+        className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 cursor-pointer rounded-lg border border-borda bg-white px-3 py-2 hover:border-primaria transition"
       >
         <span className="flex min-w-40 flex-1 items-center gap-2">
           <FolderIcon className="h-5 w-5 shrink-0 text-icone" />
@@ -167,7 +167,7 @@ function ProjetoItem({ projeto, isGerente, onAprovar, onArquivar, onSucesso }) {
             createPortal(
               <div
                 ref={menuRef}
-                className="fixed z-50 min-w-[180px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg"
+                className="fixed z-50 min-w-[180px] rounded-lg border border-borda bg-white p-2 shadow-lg"
                 style={{ top: menuPos.top, left: menuPos.left }}
               >
                 {projeto.status === "pendente" && (
@@ -284,10 +284,10 @@ export default function EditalCardLista({
   }
 
   return (
-    <div className="rounded-2xl shadow-sm">
+    <div className="rounded-xl">
       <div
         className={
-          "relative z-10 -mb-6 w-full flex flex-col rounded-t-2xl border bg-white p-5 transition hover:border-primaria hover:shadow-md " +
+          "relative z-10 -mb-6 w-full flex flex-col rounded-t-xl border bg-white p-5 transition hover:border-primaria " +
           (novo ? "border-primaria" : "border-borda")
         }
       >
@@ -302,7 +302,7 @@ export default function EditalCardLista({
           </button>
 
           {menuAberto && (
-            <div className="absolute right-0 top-full mt-2 z-50 min-w-[210px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+            <div className="absolute right-0 top-full mt-2 z-50 min-w-[210px] rounded-lg border border-borda bg-white p-2 shadow-lg">
               <button
                 type="button"
                 onClick={handleAcessarDetalhes}

@@ -2,10 +2,16 @@ import { EsqueletoLista } from "../components/Esqueleto.jsx";
 import useTitulo from "../hooks/useTitulo.js";
 import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import { apiFetch, usuarioAtual } from "../api/client.js";
-import { BellIcon, CheckCircleIcon } from "@heroicons/react/24/solid";
+import { CheckCircleIcon } from "@heroicons/react/24/solid";
+import { estiloNotificacao } from "../constants/notificacoes.js";
+
+function IconeNotificacao({ tipo, lida }) {
+    const { Icone, cor } = estiloNotificacao(tipo);
+    return <Icone className={`mr-1 h-5 w-5 shrink-0 ${lida ? "text-gray-400" : cor}`} aria-hidden="true" />;
+}
 
 export default function NotificacoesPage() {
   useTitulo("Notificações");
@@ -107,10 +113,7 @@ export default function NotificacoesPage() {
     }
 
     return (
-        <div className="flex h-screen overflow-hidden" style={{ background: '#ffffff' }}>
-            <SideBar className="h-full flex-shrink-0" />
-            <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-                <Header modo="voltar" />
+        <LayoutPagina cabecalho={<Header modo="voltar" faixa />}>
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <h2 className="text-3xl font-bold text-texto">Notificações</h2>
                 </div>
@@ -132,10 +135,7 @@ export default function NotificacoesPage() {
                                         (n.lida ? "bg-cinza text-gray-500" : "font-medium text-texto")
                                     }
                                 >
-                                    <BellIcon className={
-                                                   "pt-0.5 mr-1 h-5 w-5 shrink-0 " +
-                                                   (n.lida ? "text-gray-500" : "text-primaria")
-                                                } />
+                                    <IconeNotificacao tipo={n.tipo} lida={n.lida} />
                                     {n.link ? (
                                         <button
                                             type="button"
@@ -162,7 +162,6 @@ export default function NotificacoesPage() {
                         </ul>
                     )}
                 </div>
-            </main>
-        </div>
+            </LayoutPagina>
     );
 }

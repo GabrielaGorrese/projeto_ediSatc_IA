@@ -15,8 +15,12 @@ from banco.conexao import conectar, abrir_pool, fechar_pool
 from banco import repositorio
 from banco.migrar import aplicar_migracoes
 import pipeline
+import curadoria
+import config
+import email_envio
 from auth import (
     gerar_hash, verificar_senha, gerar_token, hash_token, validar_senha, normalizar_email,
+    gerar_senha_aleatoria,
 )
 from datetime import date, timedelta
 from contextlib import asynccontextmanager, suppress
@@ -24,7 +28,7 @@ import asyncio
 
 PASTA_UPLOADS = Path(__file__).parent / "uploads" / "projetos"
 PASTA_UPLOADS_PERFIL = Path(__file__).parent / "uploads" / "perfil"
-PASTA_UPLOADS_HISTORICO = Path(__file__).parent / "uploads" / "historico"
+PASTA_UPLOADS_SOLICITACOES = Path(__file__).parent / "uploads" / "solicitacoes"
 PASTA_UPLOADS_EDITAIS = Path(__file__).parent / "uploads" / "editais"
 PASTA_UPLOADS_RAIZ = Path(__file__).parent / "uploads"
 
@@ -87,13 +91,17 @@ def _alertar_avaliacoes_atrasadas():
         alertados = repositorio.alertar_avaliacoes_atrasadas(conn)
         if alertados:
             print(f"Gerentes avisados sobre {alertados} projeto(s) com avaliação atrasada.")
+        lembrados = repositorio.lembrar_prazos_de_submissao(conn)
+        if lembrados:
+            print(f"Lembrete de prazo de submissão enviado para {lembrados} edital(is).")
     finally:
         conn.close()
 
 
 async def _verificar_avaliacoes_atrasadas_periodicamente():
-    """Procura projetos pendentes que passaram do prazo de avaliação e avisa os
-    gerentes. Roda ao subir a API e depois a cada 10 minutos."""
+    """Avisos por tempo: projetos pendentes que passaram do prazo de avaliação
+    (para os gerentes) e editais cujo prazo de submissão termina em até 3 dias
+    (para quem tem interesse nas áreas). Roda ao subir a API e a cada 10 minutos."""
     while True:
         try:
             await asyncio.to_thread(_alertar_avaliacoes_atrasadas)
@@ -172,8 +180,20 @@ def sessao_atual(
     return {"usuario": usuario, "token_hash": token_hash}
 
 
+CARGO_EXTERNO = "PESQUISADOR_EXTERNO"
+
+
 def usuario_logado(sessao: dict = Depends(sessao_atual)) -> dict:
+    """Qualquer usuário logado, inclusive pesquisadores externos."""
     return sessao["usuario"]
+
+
+def usuario_interno(usuario: dict = Depends(usuario_logado)) -> dict:
+    """Gerentes e colaboradores. Pesquisadores externos só acessam as rotas que
+    aceitam QualquerUsuario, e nelas apenas o que é dos projetos deles."""
+    if _eh_externo(usuario):
+        raise HTTPException(status_code=403, detail="Acesso não disponível para pesquisadores externos.")
+    return usuario
 
 
 def gerente_logado(usuario: dict = Depends(usuario_logado)) -> dict:
@@ -182,12 +202,25 @@ def gerente_logado(usuario: dict = Depends(usuario_logado)) -> dict:
     return usuario
 
 
-UsuarioLogado = Annotated[dict, Depends(usuario_logado)]
+# UsuarioLogado: gerente ou colaborador (é o padrão das rotas).
+# QualquerUsuario: também aceita pesquisador externo; a rota confere o acesso dele.
+UsuarioLogado = Annotated[dict, Depends(usuario_interno)]
+QualquerUsuario = Annotated[dict, Depends(usuario_logado)]
 GerenteLogado = Annotated[dict, Depends(gerente_logado)]
 
 
 def _eh_gerente(usuario: dict) -> bool:
     return usuario.get("cargo") == "GERENTE"
+
+
+def _eh_externo(usuario: dict) -> bool:
+    return usuario.get("cargo") == CARGO_EXTERNO
+
+
+def _exigir_participacao_externo(conn, usuario: dict, projeto_id: int):
+    """Pesquisador externo só vê os projetos de que faz parte (404: para ele, os outros não existem)."""
+    if _eh_externo(usuario) and not repositorio.usuario_participa_do_projeto(conn, projeto_id, usuario["id"]):
+        raise HTTPException(status_code=404, detail="Projeto não encontrado")
 
 
 def _dados_publicos_usuario(usuario: dict) -> dict:
@@ -197,6 +230,7 @@ def _dados_publicos_usuario(usuario: dict) -> dict:
         "nome": usuario["nome"],
         "tag": usuario["tag"],
         "cargo": usuario["cargo"],
+        "instituicao": usuario.get("instituicao"),
     }
 
 
@@ -288,25 +322,50 @@ def teste():
 # ---------------------------------------------------------------------------
 
 @app.get("/editais")
-def listar_editais(usuario: UsuarioLogado, tag: List[str] = Query(default=[])):
-    """Lista os editais. Aceita múltiplos ?tag=... para filtrar por área."""
+def listar_editais(usuario: QualquerUsuario, tag: List[str] = Query(default=[])):
+    """Lista os editais. Aceita múltiplos ?tag=... para filtrar por área.
+    Pesquisador externo recebe só os editais dos projetos de que participa."""
     conn = conectar()
     try:
-        return repositorio.listar_editais(conn, tag or None)
+        if _eh_externo(usuario):
+            editais = repositorio.listar_editais_do_participante(conn, usuario["id"])
+        else:
+            editais = repositorio.listar_editais(conn, tag or None)
+        return [_sem_curadoria(e) for e in editais]
     finally:
         conn.close()
 
 
-def _buscar_edital_publico(conn, edital_id):
-    """Edital visível a todos. Os que ainda estão em triagem 'não existem' aqui."""
+CAMPOS_CURADORIA = ("curadoria", "curadoria_ia", "curadoria_ia_em")
+
+
+def _sem_curadoria(edital: dict) -> dict:
+    """A curadoria é interna dos gerentes: não vai para as rotas de todos os usuários."""
+    for campo in CAMPOS_CURADORIA:
+        edital.pop(campo, None)
+    return edital
+
+
+def _com_curadoria(edital: dict) -> dict:
+    """Curadoria com o resultado calculado (aprovado / reprovado / incompleto)."""
+    if "curadoria" in edital:
+        edital["curadoria"] = curadoria.com_resultado(edital["curadoria"])
+    return edital
+
+
+def _buscar_edital_publico(conn, edital_id, usuario: Optional[dict] = None):
+    """Edital visível a todos. Os que ainda estão em triagem 'não existem' aqui.
+    Para um pesquisador externo, só existem os editais dos projetos dele."""
     edital = repositorio.buscar_edital(conn, edital_id)
     if edital is None or edital.get("em_triagem"):
+        raise HTTPException(status_code=404, detail="Edital não encontrado")
+    if usuario and _eh_externo(usuario) and not repositorio.usuario_participa_do_edital(conn, edital_id, usuario["id"]):
         raise HTTPException(status_code=404, detail="Edital não encontrado")
     return edital
 
 
 @app.get("/editais/{edital_id}")
-def detalhar_edital(edital_id: int, usuario: UsuarioLogado, visualizacao: bool = False):
+def detalhar_edital(edital_id: int, usuario: QualquerUsuario, visualizacao: bool = False):
     """Mostra um edital específico.
 
     Com `?visualizacao=true` (página do edital), conta uma visualização do usuário
@@ -314,7 +373,7 @@ def detalhar_edital(edital_id: int, usuario: UsuarioLogado, visualizacao: bool =
     """
     conn = conectar()
     try:
-        edital = _buscar_edital_publico(conn, edital_id)
+        edital = _sem_curadoria(_buscar_edital_publico(conn, edital_id, usuario))
         edital["erratas"] = repositorio.listar_erratas(conn, edital_id)
         if visualizacao:
             try:
@@ -453,7 +512,7 @@ def listar_editais_triagem(
     """Editais aguardando decisão ou descartados (só gerentes)."""
     conn = conectar()
     try:
-        return repositorio.listar_editais_triagem(conn, situacao)
+        return [_com_curadoria(e) for e in repositorio.listar_editais_triagem(conn, situacao)]
     finally:
         conn.close()
 
@@ -477,7 +536,7 @@ def _notificar_sem_falhar(conn, funcao, *args, **kwargs):
 
 
 @app.post("/triagem/editais")
-def criar_edital_triagem(dados: EditalTriagemCriar, gerente: GerenteLogado):
+def criar_edital_triagem(dados: EditalTriagemCriar, gerente: GerenteLogado, tarefas: BackgroundTasks):
     """Cadastro manual: o edital entra nos pendentes, como os que vêm do pipeline."""
     conn = conectar()
     try:
@@ -494,6 +553,8 @@ def criar_edital_triagem(dados: EditalTriagemCriar, gerente: GerenteLogado):
         )
         novo.pop("resumo_completo", None)
         novo["arquivos"] = []
+        # o guia de curadoria com IA é gerado em segundo plano (lê o PDF)
+        tarefas.add_task(pipeline.avaliar_curadoria, novo["id"])
         return novo
     finally:
         conn.close()
@@ -522,7 +583,7 @@ def detalhar_edital_triagem(edital_id: int, gerente: GerenteLogado):
         edital["arquivos"] = repositorio.listar_arquivos_edital(conn, edital_id)
         edital["erratas"] = repositorio.listar_erratas(conn, edital_id)
         edital["reprocessamento"] = repositorio.ultima_execucao(conn, "reprocessamento", edital_id)
-        return edital
+        return _com_curadoria(edital)
     finally:
         conn.close()
 
@@ -545,17 +606,24 @@ def editar_edital_triagem(edital_id: int, dados: EditalTriagemAtualizar, gerente
             raise HTTPException(status_code=409, detail="Este edital já passou pela triagem.")
         atualizado.pop("resumo_completo", None)
         atualizado["arquivos"] = repositorio.listar_arquivos_edital(conn, edital_id)
-        return atualizado
+        return _com_curadoria(atualizado)
     finally:
         conn.close()
 
 
 @app.post("/triagem/editais/{edital_id}/aceitar")
 def aceitar_edital_triagem(edital_id: int, gerente: GerenteLogado):
-    """Aceita o edital: ele passa a aparecer na lista normal para colaboradores e gerentes."""
+    """Aceita o edital: ele passa a aparecer na lista normal para colaboradores e gerentes.
+    Exige o formulário de curadoria preenchido e com todos os critérios atendidos."""
     conn = conectar()
     try:
-        _buscar_edital_em_triagem(conn, edital_id)
+        edital = _buscar_edital_em_triagem(conn, edital_id)
+        pendencias = curadoria.pendencias_para_aceite(edital.get("curadoria"))
+        if pendencias:
+            raise HTTPException(
+                status_code=409,
+                detail="Para aceitar o edital, " + "; ".join(pendencias) + ".",
+            )
         if repositorio.decidir_triagem(conn, edital_id, aceitar=True) is None:
             raise HTTPException(status_code=409, detail="Este edital já passou pela triagem.")
         _notificar_sem_falhar(
@@ -578,6 +646,79 @@ def descartar_edital_triagem(
         if repositorio.decidir_triagem(conn, edital_id, aceitar=False, motivo=motivo) is None:
             raise HTTPException(status_code=409, detail="Este edital já passou pela triagem.")
         return {"id": edital_id, "situacao": "descartado"}
+    finally:
+        conn.close()
+
+
+# --- Curadoria (Procedimento de Curadoria e Elegibilidade V2) -------------------
+
+class CuradoriaDados(BaseModel):
+    # responsável, cargo e data da avaliação vêm do gerente logado (ver abaixo)
+    criterios: dict[str, Optional[Literal["sim", "nao"]]] = {}
+    motivo_reprovacao: Optional[str] = Field(None, max_length=300)
+    motivo_outro: Optional[str] = Field(None, max_length=300)
+
+
+@app.put("/triagem/editais/{edital_id}/curadoria")
+def salvar_curadoria_edital(edital_id: int, dados: CuradoriaDados, gerente: GerenteLogado):
+    """Grava o formulário de curadoria do edital em triagem."""
+    desconhecidos = set(dados.criterios) - set(curadoria.CHAVES_CRITERIOS)
+    if desconhecidos:
+        raise HTTPException(status_code=422, detail=f"Critério desconhecido: {', '.join(sorted(desconhecidos))}.")
+    motivo = (dados.motivo_reprovacao or "").strip() or None
+    if motivo and motivo not in curadoria.MOTIVOS_REPROVACAO + [curadoria.MOTIVO_OUTRO]:
+        raise HTTPException(status_code=422, detail="Motivo de reprovação inválido.")
+
+    # "Dados do edital" do procedimento: o responsável é quem salvou a curadoria
+    registro = {
+        "responsavel": gerente.get("nome"),
+        "cargo": (gerente.get("cargo") or "").capitalize() or None,
+        "data_avaliacao": repositorio.hoje_local().strftime("%d/%m/%Y"),
+    }
+    registro["criterios"] = {chave: dados.criterios.get(chave) for chave in curadoria.CHAVES_CRITERIOS}
+    reprovado = curadoria.resultado(registro) == "reprovado"
+    # o motivo só faz sentido quando o edital está reprovado
+    registro["motivo_reprovacao"] = motivo if reprovado else None
+    registro["motivo_outro"] = (
+        (dados.motivo_outro or "").strip() or None
+        if reprovado and motivo == curadoria.MOTIVO_OUTRO else None
+    )
+    registro["atualizado_por"] = gerente["id"]
+    registro["atualizado_por_nome"] = gerente.get("nome")
+    registro["atualizado_em"] = repositorio.hoje_local().isoformat()
+
+    conn = conectar()
+    try:
+        _buscar_edital_em_triagem(conn, edital_id)
+        gravado = repositorio.salvar_curadoria(conn, edital_id, registro)
+        if gravado is None:
+            raise HTTPException(status_code=409, detail="Este edital já passou pela triagem.")
+        return curadoria.com_resultado(gravado)
+    finally:
+        conn.close()
+
+
+@app.post("/triagem/editais/{edital_id}/curadoria/ia")
+def avaliar_curadoria_com_ia(edital_id: int, gerente: GerenteLogado):
+    """Guia com IA: o Gemini avalia o edital pelos critérios de curadoria e dá uma
+    nota de 0 a 10. Pode levar até alguns minutos (lê o PDF do edital)."""
+    from resumo.curadoriaGemini import avaliar_edital
+
+    conn = conectar()
+    try:
+        edital = _buscar_edital_em_triagem(conn, edital_id)
+    finally:
+        conn.close()
+
+    # a chamada à IA é demorada: a conexão com o banco não fica presa enquanto isso
+    avaliacao = avaliar_edital(edital)
+    if "erro" in avaliacao:
+        raise HTTPException(status_code=502, detail=f"A IA não conseguiu avaliar o edital: {avaliacao['erro']}")
+
+    conn = conectar()
+    try:
+        repositorio.salvar_curadoria_ia(conn, edital_id, avaliacao)
+        return avaliacao
     finally:
         conn.close()
 
@@ -715,10 +856,12 @@ def _exigir_acesso_aos_arquivos(conn, edital_id: int, usuario: dict):
         raise HTTPException(status_code=404, detail="Edital não encontrado")
     if edital.get("em_triagem") and not _eh_gerente(usuario):
         raise HTTPException(status_code=404, detail="Edital não encontrado")
+    if _eh_externo(usuario) and not repositorio.usuario_participa_do_edital(conn, edital_id, usuario["id"]):
+        raise HTTPException(status_code=404, detail="Edital não encontrado")
 
 
 @app.get("/editais/{edital_id}/arquivos")
-def listar_arquivos_edital(edital_id: int, usuario: UsuarioLogado):
+def listar_arquivos_edital(edital_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         _exigir_acesso_aos_arquivos(conn, edital_id, usuario)
@@ -728,7 +871,7 @@ def listar_arquivos_edital(edital_id: int, usuario: UsuarioLogado):
 
 
 @app.get("/editais/{edital_id}/arquivos/{arquivo_id}/download")
-def baixar_arquivo_edital(edital_id: int, arquivo_id: int, usuario: UsuarioLogado):
+def baixar_arquivo_edital(edital_id: int, arquivo_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         _exigir_acesso_aos_arquivos(conn, edital_id, usuario)
@@ -904,7 +1047,7 @@ def login_usuario(credenciais: LoginUsuario):
 
 
 @app.get("/sessao")
-def obter_sessao(usuario: UsuarioLogado):
+def obter_sessao(usuario: QualquerUsuario):
     """Dados atuais do usuário logado (o front usa para manter o cargo em dia)."""
     return _dados_publicos_usuario(usuario)
 
@@ -939,7 +1082,7 @@ def buscar_usuarios(usuario: UsuarioLogado, q: str = Query(..., min_length=2, ma
 
 
 @app.post("/usuarios/{usuario_id}/foto")
-async def enviar_foto_perfil(usuario_id: int, usuario: UsuarioLogado, foto: UploadFile = File(...)):
+async def enviar_foto_perfil(usuario_id: int, usuario: QualquerUsuario, foto: UploadFile = File(...)):
     _exigir_proprio_usuario(usuario, usuario_id, "Você só pode alterar a sua própria foto.")
     _, _, conteudo = await _ler_upload(foto, TIPOS_PERMITIDOS, TAMANHO_MAXIMO)
     extensao = _extensao_real_da_imagem(conteudo)
@@ -1028,7 +1171,7 @@ class AreasUsuario(BaseModel):
 
 
 @app.put("/usuarios/{usuario_id}/areas")
-def atualizar_areas_usuario(usuario_id: int, dados: AreasUsuario, usuario: UsuarioLogado):
+def atualizar_areas_usuario(usuario_id: int, dados: AreasUsuario, usuario: QualquerUsuario):
     """Atualiza as áreas de interesse. Só o próprio usuário pode alterar as suas."""
     _exigir_proprio_usuario(usuario, usuario_id, "Você só pode alterar as suas áreas de interesse.")
     areas = list(dict.fromkeys(a.strip() for a in dados.tag if a.strip()))
@@ -1044,30 +1187,122 @@ def atualizar_areas_usuario(usuario_id: int, dados: AreasUsuario, usuario: Usuar
         conn.close()
 
 
+def _exigir_acesso_ao_perfil(conn, usuario: dict, usuario_id: int):
+    """Pesquisador externo só vê o próprio perfil e o de quem está em algum projeto com ele.
+    Devolve os ids dos projetos do externo (ou None para usuários internos)."""
+    if not _eh_externo(usuario):
+        return None
+    meus = repositorio.ids_projetos_do_participante(conn, usuario["id"])
+    if usuario_id != usuario["id"] and not (meus & repositorio.ids_projetos_do_participante(conn, usuario_id)):
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    return meus
+
+
 @app.get("/usuarios/{usuario_id}/projetos/meus")
-def listar_meus_projetos(usuario_id: int, usuario: UsuarioLogado):
-    """Lista os projetos do usuário, separados em 'como solicitante' e 'como membro'."""
+def listar_meus_projetos(usuario_id: int, usuario: QualquerUsuario):
+    """Lista os projetos do usuário, separados em 'como solicitante' e 'como membro'.
+    Um pesquisador externo vê só os projetos que tem em comum com o usuário."""
     conn = conectar()
     try:
         if repositorio.buscar_usuario_por_id(conn, usuario_id) is None:
             raise HTTPException(status_code=404, detail="Usuário não encontrado")
-        return repositorio.listar_meus_projetos(conn, usuario_id)
+        visiveis = _exigir_acesso_ao_perfil(conn, usuario, usuario_id)
+        projetos = repositorio.listar_meus_projetos(conn, usuario_id)
+        if visiveis is not None:
+            projetos = {k: [p for p in v if p["id"] in visiveis] for k, v in projetos.items()}
+        return projetos
     finally:
         conn.close()
 
 
 @app.get("/usuarios/{usuario_id}")
-def obter_usuario(usuario_id: int, usuario: UsuarioLogado):
+def obter_usuario(usuario_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         perfil = repositorio.buscar_usuario_por_id(conn, usuario_id)
         if perfil is None:
             raise HTTPException(status_code=404, detail="Usuário não encontrado")
+        _exigir_acesso_ao_perfil(conn, usuario, usuario_id)
         perfil.pop("senha_hash", None)
+        perfil.pop("cadastrado_por", None)
         # o front só precisa saber se existe foto; o caminho no servidor não sai daqui
         if perfil.get("foto_perfil"):
             perfil["foto_perfil"] = Path(perfil["foto_perfil"]).name
         return perfil
+    finally:
+        conn.close()
+
+
+# --- Pesquisadores externos ----------------------------------------------------
+# Gerentes e colaboradores cadastram, ao montar a equipe de um projeto, pessoas
+# de fora da SATC. A conta nasce com uma senha aleatória, enviada por e-mail.
+
+class PesquisadorExternoCriar(BaseModel):
+    nome: str = Field(min_length=1, max_length=255)
+    email: str = Field(min_length=3, max_length=255)
+    instituicao: str = Field(min_length=1, max_length=255)
+
+
+def _texto_email_pesquisador(nome: str, email: str, senha: str, quem_cadastrou: str) -> str:
+    endereco = config.FRONTEND_URL or (ORIGENS_PERMITIDAS[0] if ORIGENS_PERMITIDAS else "")
+    acesso = f"Acesse: {endereco}\n" if endereco else ""
+    return (
+        f"Olá, {nome}!\n\n"
+        f"{quem_cadastrou} cadastrou você como pesquisador externo no WebNIT SATC, o sistema de "
+        "editais e projetos do Núcleo de Inovação Tecnológica da SATC.\n\n"
+        "Com esta conta você acompanha os projetos de que faz parte e os editais desses projetos.\n\n"
+        f"{acesso}"
+        f"E-mail: {email}\n"
+        f"Senha provisória: {senha}\n\n"
+        "Recomendamos trocar a senha no primeiro acesso, em Perfil > Editar perfil.\n\n"
+        "Se você não esperava este e-mail, pode ignorá-lo.\n"
+    )
+
+
+@app.post("/pesquisadores-externos", status_code=201)
+def cadastrar_pesquisador_externo(dados: PesquisadorExternoCriar, usuario: UsuarioLogado):
+    """Cria a conta do pesquisador externo e envia a senha por e-mail.
+    Se o e-mail não puder ser enviado, a conta não é criada."""
+    nome = dados.nome.strip()
+    instituicao = dados.instituicao.strip()
+    if not nome:
+        raise HTTPException(status_code=422, detail="Informe o nome do pesquisador.")
+    if not instituicao:
+        raise HTTPException(status_code=422, detail="Informe a instituição do pesquisador.")
+    email = _validar(normalizar_email, dados.email)
+    if not email_envio.email_disponivel():
+        raise HTTPException(
+            status_code=503,
+            detail="O envio de e-mails não está configurado no servidor. Fale com o administrador do sistema.",
+        )
+
+    conn = conectar()
+    try:
+        existente = repositorio.buscar_usuario(conn, email)
+        if existente:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Já existe uma conta com este e-mail ({existente['nome']}). Busque a pessoa pelo nome.",
+            )
+        senha = gerar_senha_aleatoria()
+        novo_id = repositorio.criar_pesquisador_externo(
+            conn, nome, email, gerar_hash(senha), instituicao, usuario["id"]
+        )
+        try:
+            email_envio.enviar_email(
+                email,
+                "Seu acesso ao WebNIT SATC",
+                _texto_email_pesquisador(nome, email, senha, usuario.get("nome") or "Um usuário"),
+            )
+        except Exception as erro:
+            conn.rollback()
+            print(f"AVISO: falha ao enviar o e-mail do pesquisador externo {email}: {erro}")
+            raise HTTPException(
+                status_code=502,
+                detail="Não foi possível enviar o e-mail com a senha, então o cadastro não foi feito. Confira o e-mail e tente de novo.",
+            )
+        conn.commit()
+        return {"id": novo_id, "nome": nome, "email": email, "instituicao": instituicao, "cargo": CARGO_EXTERNO}
     finally:
         conn.close()
 
@@ -1136,15 +1371,26 @@ def _buscar_projeto(conn, projeto_id: int) -> dict:
     return projeto
 
 
-def _pode_editar_projeto(projeto: dict, usuario: dict) -> bool:
-    return _eh_gerente(usuario) or projeto["solicitante_id"] == usuario["id"]
+def _pode_editar_projeto(conn, projeto: dict, usuario: dict) -> bool:
+    """Gerentes e a equipe executora (solicitante e membros), menos pesquisadores externos."""
+    if _eh_externo(usuario):
+        return False
+    return (
+        _eh_gerente(usuario)
+        or projeto["solicitante_id"] == usuario["id"]
+        or repositorio.usuario_participa_do_projeto(conn, projeto["id"], usuario["id"])
+    )
 
 
-def _exigir_edicao_projeto(projeto: dict, usuario: dict):
-    if not _pode_editar_projeto(projeto, usuario):
+def _exigir_edicao_projeto(conn, projeto: dict, usuario: dict):
+    if not _pode_editar_projeto(conn, projeto, usuario):
         raise HTTPException(
-            status_code=403, detail="Só o solicitante do projeto ou um gerente pode fazer isso."
+            status_code=403, detail="Só a equipe do projeto ou um gerente pode fazer isso."
         )
+
+
+def _pode_excluir_projeto(projeto: dict, usuario: dict) -> bool:
+    return _eh_gerente(usuario) or projeto["solicitante_id"] == usuario["id"]
 
 
 def _pode_ver_anexos(conn, projeto: dict, usuario: dict) -> bool:
@@ -1223,25 +1469,38 @@ async def criar_projeto(request: Request, usuario: UsuarioLogado):
 
 
 @app.get("/projetos")
-def listar_projetos(usuario: UsuarioLogado, usuario_id: Optional[int] = None, edital_id: Optional[int] = None):
-    """Lista projetos. Filtra opcionalmente por ?usuario_id=... e/ou ?edital_id=..."""
+def listar_projetos(usuario: QualquerUsuario, usuario_id: Optional[int] = None, edital_id: Optional[int] = None):
+    """Lista projetos. Filtra opcionalmente por ?usuario_id=... e/ou ?edital_id=...
+    Pesquisador externo recebe só os projetos de que participa."""
     conn = conectar()
     try:
-        return repositorio.listar_projetos(conn, usuario_id, edital_id)
+        projetos = repositorio.listar_projetos(conn, usuario_id, edital_id)
+        if _eh_externo(usuario):
+            meus = repositorio.ids_projetos_do_participante(conn, usuario["id"])
+            projetos = [p for p in projetos if p["id"] in meus]
+        return projetos
     finally:
         conn.close()
 
 
 @app.get("/projetos/{projeto_id}")
-def detalhar_projeto(projeto_id: int, usuario: UsuarioLogado):
+def detalhar_projeto(projeto_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         projeto = _buscar_projeto(conn, projeto_id)
+        _exigir_participacao_externo(conn, usuario, projeto_id)
         # o front usa para decidir o que mostrar; quem decide de verdade é a API
-        projeto["pode_editar"] = _pode_editar_projeto(projeto, usuario)
+        projeto["pode_editar"] = _pode_editar_projeto(conn, projeto, usuario)
+        projeto["pode_excluir"] = _pode_excluir_projeto(projeto, usuario)
         projeto["pode_ver_anexos"] = _pode_ver_anexos(conn, projeto, usuario)
-        # equipe (inclui o solicitante) e gerentes comentam; a regra é a mesma dos anexos
-        projeto["pode_comentar"] = projeto["pode_ver_anexos"]
+        # solicitação de alterações: gerente, com o projeto pendente; reenvio: a equipe
+        # (menos externos), com as alterações solicitadas
+        projeto["pode_solicitar_alteracoes"] = _eh_gerente(usuario) and projeto["status"] == "pendente"
+        projeto["pode_reenviar"] = (
+            projeto["status"] == repositorio.STATUS_ALTERACOES
+            and not _eh_externo(usuario)
+            and repositorio.usuario_participa_do_projeto(conn, projeto_id, usuario["id"])
+        )
         return projeto
     finally:
         conn.close()
@@ -1252,7 +1511,7 @@ def atualizar_projeto(projeto_id: int, projeto: ProjetoAtualizar, usuario: Usuar
     conn = conectar()
     try:
         atual = _buscar_projeto(conn, projeto_id)
-        _exigir_edicao_projeto(atual, usuario)
+        _exigir_edicao_projeto(conn, atual, usuario)
         dados = projeto.model_dump(exclude_unset=True)
         if dados.get("status") is not None and not _eh_gerente(usuario):
             raise HTTPException(status_code=403, detail="Só gerentes podem aprovar ou arquivar projetos.")
@@ -1279,8 +1538,9 @@ def atualizar_projeto(projeto_id: int, projeto: ProjetoAtualizar, usuario: Usuar
 def deletar_projeto(projeto_id: int, usuario: UsuarioLogado):
     conn = conectar()
     try:
-        _exigir_edicao_projeto(_buscar_projeto(conn, projeto_id), usuario)
-        removido_id, caminhos = repositorio.deletar_projeto(conn, projeto_id)
+        if not _pode_excluir_projeto(_buscar_projeto(conn, projeto_id), usuario):
+            raise HTTPException(status_code=403, detail="Só o solicitante do projeto ou um gerente pode excluí-lo.")
+        removido_id, caminhos = repositorio.deletar_projeto(conn, projeto_id, ator_id=usuario["id"])
         if removido_id is None:
             raise HTTPException(status_code=404, detail="Projeto não encontrado")
         _apagar_do_disco(caminhos, pastas=[PASTA_UPLOADS / str(projeto_id)])
@@ -1295,7 +1555,7 @@ def deletar_projeto(projeto_id: int, usuario: UsuarioLogado):
 def adicionar_membro(projeto_id: int, membro: MembroCriar, usuario: UsuarioLogado):
     conn = conectar()
     try:
-        _exigir_edicao_projeto(_buscar_projeto(conn, projeto_id), usuario)
+        _exigir_edicao_projeto(conn, _buscar_projeto(conn, projeto_id), usuario)
         novo = repositorio.adicionar_membro(conn, projeto_id, membro.usuario_id)
         if novo is None:
             raise HTTPException(status_code=404, detail="Usuário não encontrado")
@@ -1305,9 +1565,10 @@ def adicionar_membro(projeto_id: int, membro: MembroCriar, usuario: UsuarioLogad
 
 
 @app.get("/projetos/{projeto_id}/membros")
-def listar_membros(projeto_id: int, usuario: UsuarioLogado):
+def listar_membros(projeto_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
+        _exigir_participacao_externo(conn, usuario, projeto_id)
         return repositorio.listar_membros(conn, projeto_id)
     finally:
         conn.close()
@@ -1317,13 +1578,13 @@ def listar_membros(projeto_id: int, usuario: UsuarioLogado):
 def remover_membro(projeto_id: int, membro_id: int, usuario: UsuarioLogado):
     conn = conectar()
     try:
-        _exigir_edicao_projeto(_buscar_projeto(conn, projeto_id), usuario)
+        _exigir_edicao_projeto(conn, _buscar_projeto(conn, projeto_id), usuario)
         membro = repositorio.buscar_membro(conn, projeto_id, membro_id)
         if membro is None:
             raise HTTPException(status_code=404, detail="Membro não encontrado")
         if membro["eh_solicitante"]:
             raise HTTPException(status_code=409, detail="O solicitante faz parte da equipe e não pode ser removido.")
-        removido_id = repositorio.remover_membro(conn, projeto_id, membro_id)
+        removido_id = repositorio.remover_membro(conn, projeto_id, membro_id, ator_id=usuario["id"])
         if removido_id is None:
             raise HTTPException(status_code=404, detail="Membro não encontrado")
         return {"id": removido_id, "removido": True}
@@ -1340,7 +1601,7 @@ async def enviar_arquivos(projeto_id: int, usuario: UsuarioLogado, arquivos: Lis
     salva em disco e registra a referência no banco."""
     conn = conectar()
     try:
-        _exigir_edicao_projeto(_buscar_projeto(conn, projeto_id), usuario)
+        _exigir_edicao_projeto(conn, _buscar_projeto(conn, projeto_id), usuario)
 
         # confere todos antes de gravar qualquer um
         lidos = [await _ler_upload(a, EXTENSOES_ANEXO, TAMANHO_MAXIMO_ANEXO) for a in arquivos]
@@ -1363,7 +1624,7 @@ async def enviar_arquivos(projeto_id: int, usuario: UsuarioLogado, arquivos: Lis
 
 
 @app.get("/projetos/{projeto_id}/arquivos")
-def listar_arquivos(projeto_id: int, usuario: UsuarioLogado):
+def listar_arquivos(projeto_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         _exigir_acesso_aos_anexos(conn, _buscar_projeto(conn, projeto_id), usuario)
@@ -1379,7 +1640,7 @@ def listar_arquivos(projeto_id: int, usuario: UsuarioLogado):
 def remover_arquivo(projeto_id: int, arquivo_id: int, usuario: UsuarioLogado):
     conn = conectar()
     try:
-        _exigir_edicao_projeto(_buscar_projeto(conn, projeto_id), usuario)
+        _exigir_edicao_projeto(conn, _buscar_projeto(conn, projeto_id), usuario)
         caminho = repositorio.remover_arquivo(conn, projeto_id, arquivo_id)
         if caminho is None:
             raise HTTPException(status_code=404, detail="Arquivo não encontrado")
@@ -1390,7 +1651,7 @@ def remover_arquivo(projeto_id: int, arquivo_id: int, usuario: UsuarioLogado):
 
 
 @app.get("/projetos/{projeto_id}/arquivos/{arquivo_id}/download")
-def baixar_arquivo(projeto_id: int, arquivo_id: int, usuario: UsuarioLogado):
+def baixar_arquivo(projeto_id: int, arquivo_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         _exigir_acesso_aos_anexos(conn, _buscar_projeto(conn, projeto_id), usuario)
@@ -1402,118 +1663,120 @@ def baixar_arquivo(projeto_id: int, arquivo_id: int, usuario: UsuarioLogado):
         conn.close()
 
 
-# --- Histórico (sub-recurso de projetos) --------------------------------------
+# --- Histórico, solicitações de alteração e reenvios ---------------------------
+# O gerente não comenta: solicita alterações (mensagem + anexos) num projeto
+# pendente. A equipe edita o projeto e o submete de novo (mensagem opcional +
+# anexos). As mensagens e os anexos só aparecem para a equipe e os gerentes;
+# os demais veem apenas os eventos (criação, aprovação, arquivamento).
 
 @app.get("/projetos/{projeto_id}/historico")
-def obter_historico(projeto_id: int, usuario: UsuarioLogado):
-    conn = conectar()
-    try:
-        _buscar_projeto(conn, projeto_id)
-        return repositorio.listar_historico(conn, projeto_id)
-    finally:
-        conn.close()
-
-
-async def _salvar_anexo_historico(arquivo: Optional[UploadFile]):
-    if arquivo is None:
-        return None, None, None
-    nome_original, extensao, conteudo = await _ler_upload(arquivo, EXTENSOES_ANEXO, TAMANHO_MAXIMO_ANEXO)
-    caminho = _caminho_novo(PASTA_UPLOADS_HISTORICO, extensao)
-    caminho.write_bytes(conteudo)
-    return nome_original, str(caminho), len(conteudo)
-
-
-@app.post("/projetos/{projeto_id}/comentarios")
-async def enviar_comentario(
-    projeto_id: int,
-    usuario: UsuarioLogado,
-    mensagem: str = Form(..., max_length=5000),
-    arquivo: Optional[UploadFile] = File(None),
-):
-    conn = conectar()
-    try:
-        _buscar_projeto(conn, projeto_id)
-
-        if not mensagem.strip():
-            raise HTTPException(status_code=400, detail="Comentário não pode ser vazio")
-
-        if not (_eh_gerente(usuario) or repositorio.usuario_participa_do_projeto(conn, projeto_id, usuario["id"])):
-            raise HTTPException(status_code=403, detail="Você não tem permissão para comentar neste projeto")
-
-        anexo_nome, anexo_caminho, anexo_tamanho = await _salvar_anexo_historico(arquivo)
-        novo = repositorio.criar_comentario(
-            conn, projeto_id, usuario["id"], mensagem.strip(), anexo_nome, anexo_caminho, anexo_tamanho
-        )
-        return {"id": novo["id"], "criado_em": novo["criado_em"], "anexo_nome": anexo_nome, "anexo_tamanho": anexo_tamanho}
-    finally:
-        conn.close()
-
-
-@app.post("/projetos/{projeto_id}/comentarios/{comentario_id}/resposta")
-async def enviar_resposta(
-    projeto_id: int,
-    comentario_id: int,
-    usuario: UsuarioLogado,
-    mensagem: str = Form(..., max_length=5000),
-    arquivo: Optional[UploadFile] = File(None),
-):
+def obter_historico(projeto_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         projeto = _buscar_projeto(conn, projeto_id)
-
-        if not mensagem.strip():
-            raise HTTPException(status_code=400, detail="Resposta não pode ser vazia")
-
-        if not _pode_editar_projeto(projeto, usuario):
-            raise HTTPException(status_code=403, detail="Só o criador do projeto ou um gerente pode responder")
-
-        comentario = repositorio.buscar_item_historico(conn, comentario_id)
-        if comentario is None or comentario["projeto_id"] != projeto_id:
-            raise HTTPException(status_code=404, detail="Comentário não encontrado")
-        if comentario["tipo"] != "comentario":
-            raise HTTPException(status_code=400, detail="Só é possível responder a comentários")
-
-        anexo_nome, anexo_caminho, anexo_tamanho = await _salvar_anexo_historico(arquivo)
-        nova = repositorio.criar_resposta(
-            conn, projeto_id, usuario["id"], comentario_id, mensagem.strip(), anexo_nome, anexo_caminho, anexo_tamanho
-        )
-        return {"id": nova["id"], "criado_em": nova["criado_em"], "anexo_nome": anexo_nome, "anexo_tamanho": anexo_tamanho}
+        _exigir_participacao_externo(conn, usuario, projeto_id)
+        return repositorio.listar_historico(conn, projeto_id, com_mensagens=_pode_ver_anexos(conn, projeto, usuario))
     finally:
         conn.close()
 
 
-@app.delete("/projetos/{projeto_id}/historico/{item_id}")
-def excluir_comentario_ou_resposta(projeto_id: int, item_id: int, usuario: UsuarioLogado):
+async def _ler_anexos_da_mensagem(arquivos: Optional[List[UploadFile]]):
+    """Confere os anexos antes de gravar qualquer coisa: [(nome, extensao, conteudo)]."""
+    arquivos = [a for a in (arquivos or []) if a is not None and a.filename]
+    if len(arquivos) > MAX_ARQUIVOS_POR_ENVIO:
+        raise HTTPException(status_code=413, detail=f"Envie no máximo {MAX_ARQUIVOS_POR_ENVIO} arquivos por vez.")
+    return [await _ler_upload(a, EXTENSOES_ANEXO, TAMANHO_MAXIMO_ANEXO) for a in arquivos]
+
+
+def _gravador_de_anexos(lidos, gravados: list):
+    """Função que grava os anexos em disco (chamada dentro da transação)."""
+    def salvar():
+        salvos = []
+        for nome, extensao, conteudo in lidos:
+            caminho = _caminho_novo(PASTA_UPLOADS_SOLICITACOES, extensao)
+            caminho.write_bytes(conteudo)
+            gravados.append(str(caminho))
+            salvos.append((nome, str(caminho), len(conteudo)))
+        return salvos
+    return salvar
+
+
+def _executar_com_anexos(acao, gravados: list):
+    """Roda a ação do repositório; se falhar, apaga os anexos já gravados."""
+    try:
+        return acao()
+    except repositorio.SituacaoInvalida as erro:
+        _apagar_do_disco(gravados)
+        raise HTTPException(status_code=409, detail=str(erro))
+    except LookupError:
+        _apagar_do_disco(gravados)
+        raise HTTPException(status_code=404, detail="Projeto não encontrado")
+    except Exception:
+        _apagar_do_disco(gravados)
+        raise
+
+
+@app.post("/projetos/{projeto_id}/solicitacoes", status_code=201)
+async def solicitar_alteracoes(
+    projeto_id: int,
+    gerente: GerenteLogado,
+    mensagem: str = Form(..., max_length=5000),
+    arquivos: Optional[List[UploadFile]] = File(None),
+):
+    """O gerente pede alterações: o projeto vai para 'alteracoes_solicitadas'."""
+    if not mensagem.strip():
+        raise HTTPException(status_code=422, detail="Descreva as alterações que a equipe precisa fazer.")
+    lidos = await _ler_anexos_da_mensagem(arquivos)
+    gravados: list = []
     conn = conectar()
     try:
         _buscar_projeto(conn, projeto_id)
-
-        item = repositorio.buscar_item_historico(conn, item_id)
-        if item is None or item["projeto_id"] != projeto_id:
-            raise HTTPException(status_code=404, detail="Item não encontrado")
-        if item["tipo"] not in ("comentario", "resposta"):
-            raise HTTPException(status_code=400, detail="Este item não pode ser excluído")
-
-        if not (item["usuario_id"] == usuario["id"] or _eh_gerente(usuario)):
-            raise HTTPException(status_code=403, detail="Você não tem permissão para excluir este item")
-
-        removido_id = repositorio.excluir_item_historico(conn, projeto_id, item_id)
-        if removido_id is None:
-            raise HTTPException(status_code=404, detail="Item não encontrado")
-        return {"id": removido_id, "removido": True}
+        item = _executar_com_anexos(
+            lambda: repositorio.solicitar_alteracoes(
+                conn, projeto_id, gerente["id"], mensagem.strip(), _gravador_de_anexos(lidos, gravados)
+            ),
+            gravados,
+        )
+        return {"id": item["id"], "criado_em": item["criado_em"], "status": repositorio.STATUS_ALTERACOES}
     finally:
         conn.close()
 
 
-@app.get("/projetos/{projeto_id}/historico/{item_id}/anexo")
-def baixar_anexo_historico(projeto_id: int, item_id: int, usuario: UsuarioLogado):
+@app.post("/projetos/{projeto_id}/reenvio", status_code=201)
+async def reenviar_projeto(
+    projeto_id: int,
+    usuario: UsuarioLogado,
+    mensagem: str = Form("", max_length=5000),
+    arquivos: Optional[List[UploadFile]] = File(None),
+):
+    """A equipe (menos externos) submete o projeto de novo; ele volta a 'pendente'."""
+    lidos = await _ler_anexos_da_mensagem(arquivos)
+    gravados: list = []
+    conn = conectar()
+    try:
+        _buscar_projeto(conn, projeto_id)
+        if not repositorio.usuario_participa_do_projeto(conn, projeto_id, usuario["id"]):
+            raise HTTPException(status_code=403, detail="Só a equipe do projeto pode submetê-lo novamente.")
+        item = _executar_com_anexos(
+            lambda: repositorio.reenviar_projeto(
+                conn, projeto_id, usuario["id"], mensagem.strip(), _gravador_de_anexos(lidos, gravados)
+            ),
+            gravados,
+        )
+        return {"id": item["id"], "criado_em": item["criado_em"], "status": "pendente"}
+    finally:
+        conn.close()
+
+
+@app.get("/projetos/{projeto_id}/historico/anexos/{anexo_id}")
+def baixar_anexo_historico(projeto_id: int, anexo_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         _exigir_acesso_aos_anexos(conn, _buscar_projeto(conn, projeto_id), usuario)
-        item = repositorio.buscar_item_historico(conn, item_id)
-        if item is None or item["projeto_id"] != projeto_id or not item.get("anexo_caminho"):
+        anexo = repositorio.buscar_anexo_historico(conn, anexo_id)
+        if anexo is None or anexo["projeto_id"] != projeto_id:
             raise HTTPException(status_code=404, detail="Anexo não encontrado")
-        return _enviar_arquivo(item["anexo_caminho"], item["anexo_nome"])
+        return _enviar_arquivo(anexo["caminho_arquivo"], anexo["nome_arquivo"])
     finally:
         conn.close()
 
@@ -1533,7 +1796,7 @@ def obter_dashboard(gerente: GerenteLogado):
 # --- Notificações ------------------------------------------
 
 @app.get("/usuarios/{usuario_id}/notificacoes")
-def listar_notificacoes(usuario_id: int, usuario: UsuarioLogado):
+def listar_notificacoes(usuario_id: int, usuario: QualquerUsuario):
     _exigir_proprio_usuario(usuario, usuario_id, "Você só pode ver as suas notificações.")
     conn = conectar()
     try:
@@ -1548,7 +1811,7 @@ def listar_notificacoes(usuario_id: int, usuario: UsuarioLogado):
 
 
 @app.patch("/notificacoes/{notificacao_id}/lida")
-def marcar_notificacao_lida(notificacao_id: int, usuario: UsuarioLogado):
+def marcar_notificacao_lida(notificacao_id: int, usuario: QualquerUsuario):
     conn = conectar()
     try:
         atualizado_id = repositorio.marcar_notificacao_lida(conn, notificacao_id, usuario["id"])

@@ -1,11 +1,27 @@
 import { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { MagnifyingGlassIcon, ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/solid";
+import { useLocation, useNavigate } from "react-router-dom";
+import { SECOES, itemAtivo } from "./SideBar.jsx";
+import { ArrowLeftIcon, CheckIcon } from "@heroicons/react/24/solid";
 import { BellIcon, EnvelopeOpenIcon } from "@heroicons/react/24/outline";
 import { apiFetch, usuarioAtual } from "../api/client.js";
+import { estiloNotificacao } from "../constants/notificacoes.js";
 
-export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltarPara = "/editais-abertos" }) {
+function IconeNotificacao({ tipo }) {
+  const { Icone, cor } = estiloNotificacao(tipo);
+  return <Icone className={`mr-1 h-4 w-4 shrink-0 ${cor}`} aria-hidden="true" />;
+}
+
+// Cabeçalho das páginas: "Voltar" (modo "voltar") ou só o espaço (modo "simples") e o sino.
+// A pesquisa fica em cada página que lista algo, junto dos filtros (ver CampoBusca).
+// `faixa`: cabeçalho numa faixa branca de ponta a ponta, sobre páginas de fundo cinza
+// (o conteúdo vem numa caixa branca abaixo). Sem ela, é a linha simples de sempre.
+export default function Header({ modo = "simples", voltarPara = "/editais-abertos", faixa = false }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // onde a pessoa está, com os mesmos nomes do menu lateral (ex.: Gerenciamento / Dashboard)
+  const local = SECOES.flatMap((s) => s.itens.map((item) => ({ secao: s.titulo, item }))).find(({ item }) =>
+    itemAtivo(item, pathname),
+  );
 
   // "Voltar" volta para a página anterior quando a pessoa veio navegando pelo site
   // (preserva filtros e abas). Se a página foi aberta direto por um link, não há
@@ -90,18 +106,23 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
   }
 
   return (
-    <div className="mb-9 flex items-center gap-4 border-b border-borda pb-4 sm:gap-8 lg:gap-20">
-      {modo === "pesquisa" ? (
-        <div className="relative flex-1 mb-1">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-          <input
-            type="text"
-            placeholder="Pesquisar..."
-            value={valorBusca}
-            onChange={(e) => aoBuscar?.(e.target.value)}
-            className="h-8 w-full rounded-md border border-borda bg-white pl-9 pr-4 text-sm text-texto outline-none transition focus:border-primaria focus:ring-2 focus:ring-primaria/30"
-          />
-        </div>
+    <div
+      className={
+        "flex items-center gap-4 sm:gap-8 lg:gap-20 " +
+        (faixa ? "border-b border-borda bg-white px-5 pb-4 pt-5 sm:px-7" : "mb-9 border-b border-borda pb-4")
+      }
+    >
+      {modo === "simples" ? (
+        // páginas do menu: onde a pessoa está
+        <nav aria-label="Local" className="flex h-8 flex-1 items-center gap-2 mb-1 text-sm">
+          {local && (
+            <>
+              <span className="text-gray-500">{local.secao}</span>
+              <span className="text-gray-300" aria-hidden="true">/</span>
+              <span aria-current="page" className="font-semibold text-texto">{local.item.label}</span>
+            </>
+          )}
+        </nav>
       ) : (
         <div className="relative flex-1 mb-1">
           <button
@@ -134,7 +155,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
           </button>
 
           {notifAberto && (
-            <div className="absolute right-0 top-full mt-2 z-50 w-[min(28rem,calc(100vw-5.5rem))] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+            <div className="absolute right-0 top-full mt-2 z-50 w-[min(28rem,calc(100vw-5.5rem))] rounded-lg border border-borda bg-white p-2 shadow-lg">
                 {notificacoes.filter((n) => !n.lida).length === 0 ? (
                   <>
                   <EnvelopeOpenIcon className="stroke-1 mx-auto mt-5 size-8 text-gray-500" />
@@ -153,7 +174,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
                                         n.saindo ? "opacity-0" : "opacity-100"
                                     }`}
                                 >
-                                    <span className="h-2 w-2 mr-1 rounded-full bg-primaria shrink-0"/>
+                                    <IconeNotificacao tipo={n.tipo} />
                                     {n.link ? (
                                       <button
                                         type="button"
@@ -176,7 +197,7 @@ export default function Header({ modo = "pesquisa", aoBuscar, valorBusca, voltar
                             ))}
                     </ul>
                 )}
-                <div className="border-t border-gray-300 my-2" />
+                <div className="border-t border-divisor my-2" />
                 <button
                   type="button"
                   onClick={() => {

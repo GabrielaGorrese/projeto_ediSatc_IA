@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
   ArrowPathIcon,
+  ChartPieIcon,
   BanknotesIcon,
   BuildingLibraryIcon,
   ClockIcon,
@@ -16,7 +17,7 @@ import {
   ClipboardDocumentCheckIcon,
   ArrowTrendingUpIcon,
 } from "@heroicons/react/24/outline";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import { apiFetch, usuarioAtual } from "../api/client.js";
 import {
@@ -33,9 +34,9 @@ const razao = (a, b) => (b ? a / b : null);
 // Cartão de um tópico: título discreto e os números em destaque, lado a lado.
 function Grupo({ titulo, Icone, className = "", children }) {
   return (
-    <section className={`flex flex-col rounded-2xl border border-borda bg-white p-6 ${className}`}>
-      <h2 className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
-        <Icone className="h-4 w-4 text-primaria" aria-hidden="true" />
+    <section className={`flex flex-col rounded-xl border border-borda bg-cinza p-5 ${className}`}>
+      <h2 className="mb-4 flex items-center gap-2 text-base text-primaria">
+        <Icone className="h-5 w-5 shrink-0" aria-hidden="true" />
         {titulo}
       </h2>
       {children}
@@ -44,7 +45,7 @@ function Grupo({ titulo, Icone, className = "", children }) {
 }
 
 function Divisor() {
-  return <hr className="my-6 border-borda" />;
+  return <hr className="my-4 border-borda" />;
 }
 
 // Linha de números. Com `largo`, só fica lado a lado a partir de telas grandes
@@ -54,8 +55,8 @@ function Metricas({ largo = false, children }) {
     <div
       className={
         largo
-          ? "grid grid-cols-2 gap-x-6 gap-y-6 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:gap-x-0 lg:divide-x lg:divide-borda lg:[&>*]:px-6 lg:[&>*:first-child]:pl-0 lg:[&>*:last-child]:pr-0"
-          : "grid grid-cols-1 gap-y-5 sm:auto-cols-fr sm:grid-flow-col sm:divide-x sm:divide-borda sm:[&>*]:px-6 sm:[&>*:first-child]:pl-0 sm:[&>*:last-child]:pr-0"
+          ? "grid grid-cols-2 gap-x-5 gap-y-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:gap-x-0 lg:divide-x lg:divide-borda lg:[&>*]:px-5 lg:[&>*:first-child]:pl-0 lg:[&>*:last-child]:pr-0"
+          : "grid grid-cols-1 gap-y-4 sm:auto-cols-fr sm:grid-flow-col sm:divide-x sm:divide-borda sm:[&>*]:px-5 sm:[&>*:first-child]:pl-0 sm:[&>*:last-child]:pr-0"
       }
     >
       {children}
@@ -67,11 +68,11 @@ function Metrica({ valor, rotulo, complemento, tom = "texto", para }) {
   const cor = { texto: "text-texto", bom: "text-primaria", critico: "text-perigo" }[tom];
   const conteudo = (
     <>
-      <p className={`whitespace-nowrap text-4xl font-bold tracking-tight tabular-nums ${cor}`}>
+      <p className={`whitespace-nowrap font-titulo text-3xl tabular-nums ${cor}`}>
         {valor}
-        {complemento && <span className="ml-2 text-lg font-semibold text-gray-400">{complemento}</span>}
+        {complemento && <span className="ml-2 text-base font-semibold text-gray-400">{complemento}</span>}
       </p>
-      <p className="mt-1.5 text-sm text-gray-500">{rotulo}</p>
+      <p className="mt-1 text-xs leading-snug text-gray-500">{rotulo}</p>
     </>
   );
   return para ? (
@@ -117,15 +118,9 @@ export default function Dashboard() {
     return <Navigate to="/editais-abertos" replace />;
 
   return (
-    <div
-      className="flex h-screen overflow-hidden"
-      style={{ background: "#fff" }}
-    >
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <Header modo="voltar" />
+    <LayoutPagina cabecalho={<Header modo="simples" faixa />}>
 
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-texto">Dashboard</h1>
             {dados && (
@@ -161,8 +156,7 @@ export default function Dashboard() {
             <PainelInterno d={dados.interno} />
           </>
         )}
-      </main>
-    </div>
+      </LayoutPagina>
   );
 }
 
@@ -174,34 +168,49 @@ function Painel({ d }) {
   const atrasadas = Number(p.avaliacoes_atrasadas) || 0;
 
   return (
-    <div className="space-y-6 pb-8">
-      {/* Indicador principal */}
+    <div className="space-y-4 pb-8">
+      {/* Indicador principal: degradê nos verdes da logo (do verde da barra lateral
+          ao verde claro do "W"). A barra mostra o índice (cheia em 100%). */}
       <section
-        className="flex flex-wrap items-center justify-between gap-x-12 gap-y-6 rounded-2xl bg-primaria px-8 py-8 text-white"
+        className="rounded-xl bg-gradient-to-br from-marca via-[#1d6a50] to-[#1a9e6c] p-5 text-white shadow-sm"
         title="Quantas oportunidades identificadas pelo sistema efetivamente geraram movimentação da comunidade interna."
       >
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Indicador principal · IAOF</p>
-          <p className="mt-1 text-lg font-semibold">Aproveitamento de oportunidades de fomento</p>
-          <p className="mt-4 text-7xl font-bold leading-none tracking-tight tabular-nums">
-            {iaof == null ? "—" : `${(iaof * 100).toFixed(1).replace(".", ",")}%`}
-          </p>
-        </div>
-        <div className="flex items-center gap-6 text-center tabular-nums">
-          <div>
-            <p className="text-4xl font-bold">{formatar.numero(p.total)}</p>
-            <p className="mt-1 text-sm text-white/70">projetos submetidos</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base text-white">
+              <ChartPieIcon className="h-5 w-5 shrink-0 text-[#7fe0b5]" aria-hidden="true" />
+              Aproveitamento de oportunidades de fomento
+            </h2>
+            <span className="rounded border border-white/25 bg-white/10 px-2 py-0.5 text-xs font-bold text-white/90">
+              IAOF · indicador principal
+            </span>
           </div>
-          <span className="text-3xl font-light text-white/50">÷</span>
-          <div>
-            <p className="text-4xl font-bold">{formatar.numero(e.divulgados)}</p>
-            <p className="mt-1 text-sm text-white/70">editais divulgados</p>
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+            <p className="font-titulo text-6xl leading-none tabular-nums">
+              {iaof == null ? "—" : `${(iaof * 100).toFixed(1).replace(".", ",")}%`}
+            </p>
+            <p className="flex items-baseline gap-3 text-sm text-white/75 tabular-nums">
+              <span>
+                <strong className="font-titulo text-2xl font-normal text-white">{formatar.numero(p.total)}</strong>{" "}
+                projetos submetidos
+              </span>
+              <span className="text-lg text-white/50" aria-label="dividido por">÷</span>
+              <span>
+                <strong className="font-titulo text-2xl font-normal text-white">{formatar.numero(e.divulgados)}</strong>{" "}
+                editais divulgados
+              </span>
+            </p>
           </div>
-          <span className="hidden text-3xl font-light text-white/50 sm:inline">× 100</span>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+            <div
+              className="h-full rounded-full bg-[#7fe0b5] transition-[width] duration-500"
+              style={{ width: `${Math.min(100, (iaof ?? 0) * 100)}%` }}
+            />
+          </div>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Grupo titulo="Editais" Icone={DocumentTextIcon}>
           <Metricas>
             <Metrica valor={formatar.numero(e.monitorados)} rotulo="Monitorados" />
@@ -211,6 +220,8 @@ function Painel({ d }) {
           <Divisor />
           <Rosca
             mostrarTotal={false}
+            tamanho={112}
+            espessura={16}
             fatias={[
               { nome: "Divulgados", valor: Number(e.divulgados) || 0, cor: CORES.aprovado },
               { nome: "Em triagem", valor: Number(e.em_triagem) || 0, cor: CORES.pendente },
@@ -227,6 +238,8 @@ function Painel({ d }) {
           <Divisor />
           <Rosca
             mostrarTotal={false}
+            tamanho={112}
+            espessura={16}
             fatias={[
               { nome: "Aprovados", valor: Number(p.aprovados) || 0, cor: CORES.aprovado },
               { nome: "Pendentes", valor: Number(p.pendentes) || 0, cor: CORES.pendente },
@@ -236,7 +249,7 @@ function Painel({ d }) {
         </Grupo>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-[3fr_2fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
         <Grupo titulo="Recursos" Icone={BanknotesIcon}>
           <Metricas>
             <Metrica valor={formatar.moeda(rec.valor)} rotulo="Valor dos editais" />
@@ -245,7 +258,7 @@ function Painel({ d }) {
           </Metricas>
         </Grupo>
 
-        <Grupo titulo="Performance" Icone={ClockIcon}>
+        <Grupo titulo="Desempenho" Icone={ClockIcon}>
           <Metricas>
             <Metrica
               valor={formatarHoras(av.horas_media == null ? null : Number(av.horas_media))}
@@ -261,7 +274,7 @@ function Painel({ d }) {
         </Grupo>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Grupo titulo="Top 5 áreas temáticas" Icone={LightBulbIcon} className="xl:col-span-2">
           <BarrasHorizontais
             itens={d.top_areas}
@@ -275,15 +288,15 @@ function Painel({ d }) {
         <Grupo titulo="Top agência de fomento" Icone={BuildingLibraryIcon}>
           {d.top_agencia ? (
             <div className="flex flex-1 flex-col justify-center">
-              <p className="text-4xl font-bold tracking-tight text-texto">{d.top_agencia.nome}</p>
-              <div className="mt-6 grid grid-cols-2 divide-x divide-borda tabular-nums">
+              <p className="font-titulo text-3xl text-texto">{d.top_agencia.nome}</p>
+              <div className="mt-4 grid grid-cols-2 divide-x divide-borda tabular-nums">
                 <div className="pr-4">
-                  <p className="text-3xl font-bold text-texto">{formatar.numero(d.top_agencia.editais)}</p>
-                  <p className="mt-1 text-sm text-gray-500">editais</p>
+                  <p className="font-titulo text-2xl text-texto">{formatar.numero(d.top_agencia.editais)}</p>
+                  <p className="mt-1 text-xs text-gray-500">editais</p>
                 </div>
                 <div className="pl-4">
-                  <p className="text-3xl font-bold text-texto">{formatar.numero(d.top_agencia.projetos)}</p>
-                  <p className="mt-1 text-sm text-gray-500">projetos</p>
+                  <p className="font-titulo text-2xl text-texto">{formatar.numero(d.top_agencia.projetos)}</p>
+                  <p className="mt-1 text-xs text-gray-500">projetos</p>
                 </div>
               </div>
             </div>
@@ -320,7 +333,7 @@ function Grafico({
 }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <h3 className="mb-4 text-sm font-semibold text-texto">{titulo}</h3>
+      <h3 className="mb-3 text-sm font-semibold text-texto">{titulo}</h3>
       {itens.length === 0 ? (
         <div className="flex flex-1 [&>*]:w-full">
           <Vazio texto={vazio} />
@@ -344,9 +357,9 @@ function PainelInterno({ d }) {
   const decididos = (Number(pr.aprovados) || 0) + (Number(pr.rejeitados) || 0);
 
   return (
-    <div className="mt-6 space-y-6 border-t border-borda pb-8 pt-10">
+    <div className="mt-2 space-y-4 border-t border-borda pb-8 pt-8">
       <div>
-        <h1 className="text-3xl font-bold text-texto">
+        <h1 className="text-2xl font-bold text-texto">
           <button
             type="button"
             onClick={() => setAberto((v) => !v)}
@@ -365,7 +378,7 @@ function PainelInterno({ d }) {
       </div>
 
       {aberto && (
-        <div id="dashboard-interno" className="space-y-6">
+        <div id="dashboard-interno" className="space-y-4">
           {/* Monitoramento */}
           <Grupo titulo="Monitoramento" Icone={MagnifyingGlassIcon}>
             <Metricas>
@@ -386,7 +399,7 @@ function PainelInterno({ d }) {
               />
             </Metricas>
             <Divisor />
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <Grafico
                 titulo="Motivos de não divulgação"
                 itens={m.motivos}
@@ -475,7 +488,7 @@ function PainelInterno({ d }) {
               />
             </Metricas>
             <Divisor />
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <Grafico
                 titulo="Motivos de rejeição"
                 itens={pr.motivos}
@@ -513,7 +526,7 @@ function PainelInterno({ d }) {
               />
             </Metricas>
             <Divisor />
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <Grafico
                 titulo="Recursos por agência"
                 itens={topComOutras(c.por_agencia, 6, "recursos")}

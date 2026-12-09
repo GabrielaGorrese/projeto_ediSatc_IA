@@ -1,7 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
-import AreasInteressePage from "./pages/AreasInteressePage.jsx";
 import EditaisAbertos from "./pages/EditaisAbertos.jsx";
 import EditalDetalhePage from "./pages/EditalDetalhePage.jsx";
 import CadastrarProjeto from "./pages/CadastrarProjeto.jsx";
@@ -15,7 +14,7 @@ import EditalTriagemDetalhe from "./pages/EditalTriagemDetalhe.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import PaginaNaoEncontrada from "./pages/PaginaNaoEncontrada.jsx";
 import CentralDeAvisos from "./components/Avisos.jsx";
-import { RotaProtegida, RotaGerente, RotaPublica } from "./components/RotaProtegida.jsx";
+import { RotaProtegida, RotaGerente, RotaInterna, RotaPublica } from "./components/RotaProtegida.jsx";
 import { useEffect } from "react";
 import { sincronizarSessao, usuarioAtual } from "./api/client.js";
 
@@ -44,17 +43,22 @@ export default function App() {
         <Route element={<RotaPublica />}>
           <Route path="/" element={<LoginPage />} />
           <Route path="/cadastro" element={<RegisterPage />} />
-          <Route path="/areas-interesse" element={<AreasInteressePage />} />
+          {/* antiga 2ª página do cadastro: hoje as etapas ficam todas em /cadastro */}
+          <Route path="/areas-interesse" element={<Navigate to="/cadastro" replace />} />
         </Route>
 
         {/* páginas internas: exigem login */}
         <Route element={<RotaProtegida />}>
           <Route path="/editais-abertos" element={<EditaisAbertos />} />
           <Route path="/editais/:id" element={<EditalDetalhePage />} />
-          <Route path="/editais/:id/cadastrar-projeto" element={<CadastrarProjeto />} />
           <Route path="/projetos" element={<ProjetosPage />} />
           <Route path="/projetos/:id" element={<ProjetoDetalhePage />} />
-          <Route path="/projetos/:id/editar" element={<EditarProjeto />} />
+
+          {/* fechadas para pesquisadores externos (eles só acompanham os projetos) */}
+          <Route element={<RotaInterna />}>
+            <Route path="/editais/:id/cadastrar-projeto" element={<CadastrarProjeto />} />
+            <Route path="/projetos/:id/editar" element={<EditarProjeto />} />
+          </Route>
           <Route path="/notificacoes" element={<NotificacoesPage />} />
           <Route path="/perfil" element={<PerfilPage />} />
           <Route path="/perfil/:id" element={<PerfilPage />} />

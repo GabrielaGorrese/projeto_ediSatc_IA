@@ -4,7 +4,7 @@
 # trava: só uma execução (busca ou reprocessamento) roda por vez. Ao terminar,
 # quem pediu a busca recebe uma notificação com o resultado.
 #
-# Rodar à mão:  cd backend && python pipeline.py [FAPESC ...]
+# Rodar à mão:  cd backend && python pipeline.py [FAPESC FINEP ...]
 
 import sys
 
@@ -13,12 +13,13 @@ from banco import repositorio
 from banco.conexao import conectar
 from banco.migrar import aplicar_migracoes
 from resumo.resumoGemini import analisar_edital_pdf
-from scraping.scraping import ColetaFalhou, scrapingFAPESC
+from scraping.scraping import ColetaFalhou, scrapingFAPESC, scrapingFINEP
 
 # Fontes ligadas ao pipeline. Para incluir outra agência, o scraper precisa
 # devolver o mesmo relatório que scrapingFAPESC.
 FONTES = {
     "FAPESC": scrapingFAPESC,
+    "FINEP": scrapingFINEP,
 }
 FONTE_PADRAO = "FAPESC"
 
@@ -85,9 +86,14 @@ def _registrar_erratas(conn, edital, erratas, detalhes, notificar_novas, destina
     for errata in erratas:
         if repositorio.registrar_errata(conn, edital["id"], errata["titulo"], errata["link"]):
             detalhes["erratas"].append({"edital_id": edital["id"], "titulo": errata["titulo"], "link": errata["link"]})
-            if notificar_novas and destinatarios:
+            # gerentes e as equipes dos projetos do edital (as regras podem ter mudado)
+            avisar = (
+                list(dict.fromkeys(destinatarios + repositorio.ids_equipes_do_edital(conn, edital["id"])))
+                if notificar_novas else []
+            )
+            if avisar:
                 repositorio.notificar(
-                    conn, destinatarios,
+                    conn, avisar,
                     f"Nova retificação publicada para o edital **{edital['titulo']}**: {errata['titulo']}.",
                     link=_link_edital(edital), tipo="errata", edital_id=edital["id"],
                 )
@@ -111,6 +117,34 @@ def _separar_novos(conn, lidos, detalhes, gerentes):
     return novos
 
 
+def avaliar_curadoria(edital_id, conn=None):
+    """Guia de curadoria com IA (sugestões dos critérios) de um edital em
+    triagem. Roda sozinho quando o edital chega; uma falha não interrompe nada:
+    a página de revisão tenta de novo quando o gerente abrir o edital."""
+    if not config.CURADORIA_IA_AUTOMATICA:
+        return
+    from resumo.curadoriaGemini import avaliar_edital
+
+    propria = conn is None
+    conn = conn or conectar()
+    try:
+        edital = repositorio.buscar_edital(conn, edital_id)
+        if edital is None or not edital.get("em_triagem"):
+            return
+        avaliacao = avaliar_edital(edital)
+        if "erro" in avaliacao:
+            print(f"    AVISO: guia de curadoria não gerado: {avaliacao['erro']}")
+            return
+        repositorio.salvar_curadoria_ia(conn, edital_id, avaliacao)
+        print(f"    Guia de curadoria: {avaliacao['atendidos']}/6 critérios ({avaliacao['recomendacao']})")
+    except Exception as erro:
+        conn.rollback()
+        print(f"    AVISO: guia de curadoria não gerado: {erro}")
+    finally:
+        if propria:
+            conn.close()
+
+
 def _resumir_novos(conn, novos, detalhes, usuario_id):
     for i, dados in enumerate(novos, start=1):
         print(f"\n[{i}/{len(novos)}] {dados['titulo'][:60]}")
@@ -124,6 +158,8 @@ def _resumir_novos(conn, novos, detalhes, usuario_id):
         detalhes["novos"].append({"id": novo_id, "titulo": dados["titulo"], "resumo_ok": "erro" not in resumo})
         if "erro" in resumo:
             detalhes["falhas_resumo"].append({"id": novo_id, "titulo": dados["titulo"], "erro": resumo["erro"]})
+        else:
+            avaliar_curadoria(novo_id, conn)
         # retificações que já estavam na página entram junto, sem notificação à parte
         _registrar_erratas(conn, edital, dados.get("erratas") or [], detalhes, False, [])
         try:
@@ -143,6 +179,8 @@ def _reprocessar(conn, editais, detalhes):
         detalhes["reprocessados"].append({"id": edital["id"], "titulo": edital["titulo"], "resumo_ok": situacao == "ok"})
         if situacao == "falhou":
             detalhes["falhas_resumo"].append({"id": edital["id"], "titulo": edital["titulo"], "erro": resumo["erro"]})
+        else:
+            avaliar_curadoria(edital["id"], conn)
 
 
 def _gravar_planilha(novos, detalhes, fontes):

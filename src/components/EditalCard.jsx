@@ -88,7 +88,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
         ficam acima dele com `relative z-10`. */}
     <div
       className={
-        "relative flex h-full flex-col rounded-xl border bg-white p-5 shadow-sm transition hover:border-primaria hover:shadow-md " +
+        "relative flex h-full flex-col rounded-xl border bg-white p-5 transition hover:border-primaria " +
         (novo ? "border-primaria" : "border-borda")
       }
     >
@@ -121,7 +121,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
             </button>
 
             {menuAberto && (
-              <div className="absolute right-0 top-full mt-2 z-50 min-w-[210px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+              <div className="absolute right-0 top-full mt-2 z-50 min-w-[210px] rounded-lg border border-borda bg-white p-2 shadow-lg">
                 <button
                   type="button"
                   onClick={handleAcessarDetalhes}
@@ -178,7 +178,7 @@ export default function EditalCard({ edital, novo = false, modo = "completo", on
         )}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-300 pt-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-divisor pt-4">
         <div className="flex items-center gap-3">
           {edital.tag && <CategoriaTag>{edital.tag}</CategoriaTag>}
           <span className="flex items-center gap-1.5 text-xs text-gray-500" title="Prazo oficial do edital">

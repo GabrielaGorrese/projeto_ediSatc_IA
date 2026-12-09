@@ -5,8 +5,9 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api/client.js";
 import EditalCardLista from "../components/EditalCardLista.jsx";
 import { parseData } from "../utils/datas.js";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
+import { CampoBusca, SeletorAgencia, daAgencia } from "../components/BarraFiltros.jsx";
 import ConfirmacaoModal from "../components/ConfirmacaoModal.jsx";
 import AvisoVazio from "../components/AvisoVazio.jsx";
 
@@ -73,6 +74,10 @@ function FiltroBotao({ icon, children, ativo = false, sufixo, onClick, className
   );
 }
 
+// Aba de cada situação: os projetos com alterações solicitadas continuam em
+// "Pendentes" (ainda não foram decididos), com o selo indicando a situação.
+const abaDoStatus = (status) => (status === "alteracoes_solicitadas" ? "pendente" : status);
+
 const TITULOS = {
   pendente: "Pendentes",
   aprovado: "Aprovados",
@@ -100,7 +105,7 @@ export default function Projetos() {
   const [pagina, setPagina] = useState(1);
 
   const [ordemPrazo, setOrdemPrazo] = useState(null);
-  const [ordemOrg, setOrdemOrg] = useState(null);
+  const [agencia, setAgencia] = useState("");
 
   const [busca, setBusca] = useState("");
 
@@ -156,7 +161,7 @@ export default function Projetos() {
   const projetosPorEdital = useMemo(() => {
     const mapa = {};
     projetos
-      .filter((p) => p.status === modo)
+      .filter((p) => abaDoStatus(p.status) === modo)
       .forEach((p) => {
         if (!mapa[p.edital_id]) mapa[p.edital_id] = [];
         mapa[p.edital_id].push(p);
@@ -166,31 +171,37 @@ export default function Projetos() {
 
   const contagem = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    const filtrados = termo
-      ? projetos.filter((p) => p.nome?.toLowerCase().includes(termo))
-      : projetos;
+    // projetos de editais da agência escolhida, para as abas contarem igual à lista
+    const editaisDaAgencia = new Set(editais.filter((e) => daAgencia(e, agencia)).map((e) => e.id));
+    const filtrados = projetos.filter(
+      (p) => (!agencia || editaisDaAgencia.has(p.edital_id)) && (!termo || p.nome?.toLowerCase().includes(termo))
+    );
 
     return {
-      pendente: filtrados.filter((p) => p.status === "pendente").length,
+      pendente: filtrados.filter((p) => abaDoStatus(p.status) === "pendente").length,
       aprovado: filtrados.filter((p) => p.status === "aprovado").length,
       arquivado: filtrados.filter((p) => p.status === "arquivado").length,
     };
-  }, [projetos, busca]);
+  }, [projetos, editais, busca, agencia]);
 
   const editaisComProjeto = useMemo(
     () => editais.filter((e) => (projetosPorEdital[e.id] || []).length > 0),
     [editais, projetosPorEdital]
   );
 
-  function ciclarOrdem(atual, setter, outroCampoSetter) {
-    outroCampoSetter(null);
-    setter(atual === null ? "asc" : atual === "asc" ? "desc" : null);
+  function ciclarPrazo() {
+    setOrdemPrazo(ordemPrazo === null ? "asc" : ordemPrazo === "asc" ? "desc" : null);
+    setPagina(1);
+  }
+
+  function escolherAgencia(valor) {
+    setAgencia(valor);
     setPagina(1);
   }
 
   function limparFiltros() {
     setOrdemPrazo(null);
-    setOrdemOrg(null);
+    setAgencia("");
     setPagina(1);
   }
 
@@ -202,7 +213,7 @@ export default function Projetos() {
   }
 
   const editaisFiltrados = useMemo(() => {
-    let lista = [...editaisComProjeto];
+    let lista = editaisComProjeto.filter((e) => daAgencia(e, agencia));
 
     const termo = busca.trim().toLowerCase();
     if (termo) {
@@ -221,18 +232,10 @@ export default function Projetos() {
         if (!db) return -1;
         return ordemPrazo === "asc" ? da - db : db - da;
       });
-    } else if (ordemOrg) {
-      lista.sort((a, b) => {
-        const oa = a.organizacao || "";
-        const ob = b.organizacao || "";
-        return ordemOrg === "asc"
-          ? oa.localeCompare(ob, "pt-BR")
-          : ob.localeCompare(oa, "pt-BR");
-      });
     }
 
     return lista;
-  }, [editaisComProjeto, projetosPorEdital, busca, ordemPrazo, ordemOrg]);
+  }, [editaisComProjeto, projetosPorEdital, busca, ordemPrazo, agencia]);
 
   const totalPaginas = Math.max(1, Math.ceil(editaisFiltrados.length / POR_PAGINA));
   const paginaAtual = editaisFiltrados.slice(
@@ -240,13 +243,11 @@ export default function Projetos() {
     pagina * POR_PAGINA
   );
 
-  const temFiltro = ordemPrazo || ordemOrg;
+  const temFiltro = Boolean(ordemPrazo || agencia);
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <Header modo="pesquisa" valorBusca={busca} aoBuscar={setBusca} />
+    <>
+      <LayoutPagina cabecalho={<Header faixa />}>
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-texto mb-4">
             Projetos
@@ -280,24 +281,18 @@ export default function Projetos() {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4">
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <CampoBusca valor={busca} aoMudar={setBusca} placeholder="Pesquisar projetos ou editais" />
           <FiltroBotao
             icon={<SortIcon />}
             ativo={!!ordemPrazo}
             sufixo={ordemPrazo ? <ChevronUpDown dir={ordemPrazo} /> : null}
-            onClick={() => ciclarOrdem(ordemPrazo, setOrdemPrazo, setOrdemOrg)}
+            onClick={ciclarPrazo}
           >
             Prazos
           </FiltroBotao>
 
-          <FiltroBotao
-            icon={<SortIcon />}
-            ativo={!!ordemOrg}
-            sufixo={ordemOrg ? <ChevronUpDown dir={ordemOrg} /> : null}
-            onClick={() => ciclarOrdem(ordemOrg, setOrdemOrg, setOrdemPrazo)}
-          >
-            Organização
-          </FiltroBotao>
+          <SeletorAgencia valor={agencia} aoMudar={escolherAgencia} />
 
           {temFiltro && (
             <FiltroBotao icon={<TrashIcon />} onClick={limparFiltros} className="ml-auto">
@@ -352,7 +347,7 @@ export default function Projetos() {
             )}
           </>
         )}
-      </main>
+      </LayoutPagina>
 
       <ConfirmacaoModal
         aberto={modalAberto}
@@ -371,6 +366,6 @@ export default function Projetos() {
         }
         aoFechar={() => setModal(null)}
       />
-    </div>
+    </>
   );
 }

@@ -50,7 +50,7 @@ submissões.
 Há dois perfis: **colaborador** (quem se cadastra) e **gerente** (criado pelo
 script `criar_gerente`, veja [Primeiro gerente](#3-primeiro-gerente)).
 
-- **Coleta e resumo automáticos**: o pipeline busca editais abertos da FAPESC, lê o
+- **Coleta e resumo automáticos**: o pipeline busca editais abertos da FAPESC e da FINEP, lê o
   PDF e gera um resumo estruturado com IA (objetivo, áreas, bolsas, prazos,
   perfis). Retificações viram *erratas* do edital já cadastrado.
 - **Triagem** (gerentes): todo edital coletado passa por revisão antes de ficar
@@ -91,10 +91,28 @@ Detalhes em [`backend/resumo/resumoGemini.py`](backend/resumo/resumoGemini.py):
 Há também uma **alternativa local opcional**, o Ollama (`IA_PROVEDOR=ollama`), que
 usa o mesmo prompt e o mesmo esquema de saída. Ele não lê PDFs escaneados.
 
+### Curadoria de editais e guia com IA
+
+Na revisão de cada edital da triagem há o formulário do **Procedimento de Curadoria
+e Elegibilidade de Editais (V2)**: dados da avaliação (responsável, cargo, datas),
+os 6 critérios eliminatórios (Sim/Não) e, se reprovado, o motivo principal. A API
+só aceita o edital com todos os critérios em "Sim" (regras em
+[`backend/curadoria.py`](backend/curadoria.py)); um edital reprovado é descartado
+com o motivo escolhido.
+
+Quando um edital chega à triagem (busca automática ou cadastro manual), o Gemini já faz
+sozinho uma avaliação pelos mesmos critérios (se ainda não houver uma ao abrir a página,
+ela começa na hora)
+([`backend/resumo/curadoriaGemini.py`](backend/resumo/curadoriaGemini.py)): para
+cada critério, um ✓ (atendido), um ✗ (não atendido) ou um ? (sem informação
+suficiente), com a justificativa, e uma recomendação geral (aprovar, revisar ou
+reprovar), que aparece também na lista da triagem. É só um guia: quem decide é o gerente.
+O perfil da instituição usado pela IA pode ser ajustado em `PERFIL_INSTITUCIONAL`.
+
 ## Como funciona
 
 ```
-Coleta FAPESC (Selenium)
+Coleta FAPESC / FINEP (Selenium)
    → Extração de texto do PDF (PyPDF2)
    → Resumo e classificação (Google Gemini)
    → Armazenamento (PostgreSQL)
@@ -107,18 +125,31 @@ O fluxo completo (coleta → resumo → gravação) é orquestrado por
 pelo terminal ou disparado pela interface através do botão **"Buscar novos
 editais"**.
 
-> **Nota:** atualmente o pipeline coleta **somente editais da FAPESC** (a lista de
-> fontes vem de `pipeline.FONTES` e é a mesma que aparece na tela). Os coletores
-> de FINEP, CNPq e CAPES existem em
+> **Nota:** o pipeline coleta editais da **FAPESC** e da **FINEP** (a lista de
+> fontes vem de `pipeline.FONTES` e é a mesma que aparece no seletor da tela de
+> triagem). Os coletores de CNPq e CAPES existem em
 > [`backend/scraping/scraping.py`](backend/scraping/scraping.py), mas ainda não
 > foram adaptados nem validados contra os sites atuais.
+>
+> Na FINEP, o coletor abre `finep.gov.br/oportunidades`, aplica os filtros
+> "Inscrição: Aberta" e "Não reembolsável", percorre a paginação e lê só as
+> **chamadas públicas** (as linhas de crédito e programas permanentes ficam de
+> fora). Como o filtro "Aberta" do site também traz chamadas antigas, só entram as
+> que têm prazo de envio ainda não vencido. O PDF é o documento "Edital" da lista
+> de documentos, e os documentos de retificação/rerratificação viram erratas.
+>
+> As chamadas da FINEP não têm número oficial. O WebNIT numera cada uma ao gravá-la
+> como `FINEP-NN/AAAA`: sequência por ano de publicação, na ordem de entrada no
+> sistema (migração `0011_numeracao_finep.sql` numera as que já existiam). Nos
+> números grandes da interface aparece só `N° NN/AAAA`, porque a agência já está
+> logo acima; passar o mouse explica que é uma numeração interna.
 
 Detalhe do pipeline ([`pipeline.py`](backend/pipeline.py)):
 
 1. Registra a execução em `pipeline_execucoes`. Isso também é a **trava**: só uma
    execução (busca ou nova tentativa de resumo) roda por vez; uma segunda recebe
    `409` dizendo quem iniciou a atual e quando.
-2. Faz o **scraping da FAPESC** (Selenium + Chrome headless). O coletor tem
+2. Faz o **scraping da fonte escolhida** (Selenium + Chrome headless). O coletor tem
    seletores alternativos e devolve um relatório do que não conseguiu ler.
 3. Separa o que é novo do que já está no banco (mesmo PDF, mesma página ou mesmo
    título). Retificações publicadas na página e PDFs novos de um edital já
@@ -247,6 +278,12 @@ LIMITE_EDITAIS=0
 IA_PROVEDOR=gemini
 GEMINI_MAX_CARACTERES=300000
 
+# Opcional: perfil da instituição usado pelo guia de curadoria com IA
+# (natureza jurídica, cursos, laboratórios, grupos de pesquisa...)
+PERFIL_INSTITUCIONAL=
+# Opcional: gera o guia de curadoria sozinho quando o edital chega (padrão true)
+CURADORIA_IA_AUTOMATICA=true
+
 # Opcional: gravação em Google Sheets (requer credenciais/minha-conta-sheets.json).
 # Só grava com true/1/sim.
 GRAVAR_SHEETS=false
@@ -265,6 +302,21 @@ SESSAO_HORAS=12
 # Opcional: tamanho do pool de conexões da API
 DB_POOL_MIN=1
 DB_POOL_MAX=10
+
+# E-mail (SMTP): envia a senha dos pesquisadores externos cadastrados na equipe
+# de um projeto. Sem SMTP_HOST esse cadastro fica indisponível.
+SMTP_HOST=smtp.exemplo.com
+SMTP_PORTA=587
+SMTP_USUARIO=
+SMTP_SENHA=
+# true: SSL direto (porta 465); false: STARTTLS (porta 587)
+SMTP_SSL=false
+# Remetente (padrão: SMTP_USUARIO)
+SMTP_REMETENTE=WebNIT SATC <nit@satc.edu.br>
+# Endereço do frontend, usado no link do e-mail
+FRONTEND_URL=
+# Só em desenvolvimento: escreve o e-mail (com a senha) no log da API em vez de enviar
+EMAIL_CONSOLE=false
 ```
 
 ### 3. Primeiro gerente
@@ -429,7 +481,7 @@ só para gerentes (`403` para os demais).
 | `POST` | `/triagem/editais/{id}/aceitar`, `/descartar`, `/desarquivar` | **G** Decisão da triagem |
 | `POST` / `DELETE` | `/triagem/editais/{id}/arquivos[/{arquivo_id}]` | **G** Anexa / remove arquivos |
 | `GET`  | `/pipeline/status` | **G** Fontes, execução em andamento e última busca |
-| `POST` | `/pipeline/executar?fonte=FAPESC` | **G** Dispara a coleta em segundo plano (`409` se já houver uma) |
+| `POST` | `/pipeline/executar?fonte=FAPESC` (ou `FINEP`) | **G** Dispara a coleta em segundo plano (`409` se já houver uma) |
 | `GET`  | `/pipeline/execucoes/{id}` | **G** Situação de uma execução |
 | `POST` | `/editais/{id}/resumo/reprocessar` | **G** Nova tentativa de resumo |
 | `POST` | `/projetos` | Cria o projeto com equipe e arquivos numa transação (`multipart/form-data`: `dados` = JSON com `membros`, e `arquivos`) |
@@ -456,13 +508,13 @@ a equipe. Quem entra numa equipe também é avisado.
 
 ## Limitações e observações
 
-- O pipeline coleta **apenas editais da FAPESC**. Os coletores de FINEP, CNPq e
-  CAPES estão implementados, mas dependem do HTML atual desses sites e não são
+- O pipeline coleta editais da **FAPESC** e da **FINEP**. Os coletores de CNPq e
+  CAPES estão implementados, mas dependem do HTML antigo desses sites e não são
   usados no fluxo atual.
 - A coleta depende de **Selenium (Google Chrome)** e de uma **chave válida do
   Gemini**. PDFs escaneados são lidos pelo Gemini (até 18 MB); com o Ollama, eles
   ficam com o resumo em falha para preenchimento manual.
-- O coletor da FAPESC depende da estrutura do site. Quando ela muda, a execução
+- Os coletores da FAPESC e da FINEP dependem da estrutura dos sites. Quando ela muda, a execução
   termina com alerta e os gerentes são notificados, mas o código precisa de ajuste.
 - Não versione `backend/.env` nem `backend/credenciais/minha-conta-sheets.json`:
   contêm segredos e já estão no `.gitignore`.

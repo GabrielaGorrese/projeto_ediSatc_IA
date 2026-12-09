@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import logoBranca from "../assets/webnit-logo-branca.png";
 import { useLocation, Link, useNavigate } from "react-router-dom";
 import {
   DocumentTextIcon,
@@ -13,7 +14,7 @@ import { API_URL, apiFetch, sair, usuarioAtual } from "../api/client.js";
 
 // Menu lateral. "Meus projetos" fica no perfil (abas "Como solicitante" e "Como
 // membro"); aprovados e arquivados são abas da página de projetos.
-const SECOES = [
+export const SECOES = [
   {
     titulo: "Gerenciamento",
     icon: DocumentTextIcon,
@@ -31,6 +32,15 @@ const SECOES = [
     ],
   },
 ];
+
+// Se o item do menu corresponde à página atual (também usado pelo cabeçalho).
+export function itemAtivo(item, pathname) {
+  return (
+    pathname === item.to ||
+    (item.prefixo && pathname.startsWith(item.to + "/")) ||
+    (item.ativoEm || []).some((p) => pathname.startsWith(p))
+  );
+}
 
 export default function SideBar() {
   const navigate = useNavigate();
@@ -81,10 +91,7 @@ export default function SideBar() {
     itens: secao.itens.filter((item) => !item.somenteGerente || isGerente),
   })).filter((secao) => secao.itens.length > 0);
   const itensVisiveis = secoesVisiveis.flatMap((secao) => secao.itens);
-  const estaAtivo = (item) =>
-    pathname === item.to ||
-    (item.prefixo && pathname.startsWith(item.to + "/")) ||
-    (item.ativoEm || []).some((p) => pathname.startsWith(p));
+  const estaAtivo = (item) => itemAtivo(item, pathname);
 
   async function handleSair() {
     setMenuAberto(false);
@@ -97,7 +104,7 @@ export default function SideBar() {
     {/* faixa de ícones (telas menores que lg) */}
     <nav
       aria-label="Menu principal"
-      className="flex h-screen w-14 shrink-0 flex-col items-center gap-1 bg-gradient-to-b from-marca to-marca-escura py-4 text-white shadow-xl lg:hidden"
+      className="flex h-screen w-14 shrink-0 flex-col items-center gap-1 bg-gradient-to-b from-marca to-marca-escura py-4 text-white lg:hidden"
     >
       <button
         type="button"
@@ -162,14 +169,13 @@ export default function SideBar() {
 
     <aside
       className={
-        "h-screen w-60 shrink-0 flex-col bg-gradient-to-b from-marca to-marca-escura p-5 text-white shadow-xl lg:static lg:flex " +
+        "h-screen w-60 shrink-0 flex-col bg-gradient-to-b from-marca to-marca-escura p-5 text-white lg:static lg:flex " +
         (gavetaAberta ? "fixed inset-y-0 left-0 z-50 flex" : "hidden")
       }
     >
       <div className="relative flex h-10 items-center justify-center gap-2 border-b border-white/10 pt-5 pb-9">
-        <h1 className="text-xl">
-          <span className="font-normal">Web</span>
-          <span className="font-bold">NIT SATC</span>
+        <h1>
+          <img src={logoBranca} alt="WebNIT SATC" className="h-7 w-auto select-none" draggable={false} />
         </h1>
         <button
           type="button"
@@ -197,6 +203,7 @@ export default function SideBar() {
                   <Link
                     key={item.to}
                     to={item.to}
+                    aria-current={ativo ? "page" : undefined}
                     className={
                       "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition " +
                       (ativo
@@ -265,7 +272,7 @@ export default function SideBar() {
         </Link>
 
         {menuAberto && (
-          <div className="absolute left-12 bottom-9 mb-2 w-42 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+          <div className="absolute left-12 bottom-9 mb-2 w-42 rounded-lg border border-borda bg-white p-2 shadow-lg">
             {/*
             <button
               type="button"

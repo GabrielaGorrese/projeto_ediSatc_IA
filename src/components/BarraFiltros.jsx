@@ -1,4 +1,25 @@
 import { parseData, prazoSubmissao } from "../utils/datas.js";
+import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+
+// Campo de pesquisa das páginas de listagem, no começo da linha de filtros.
+export function CampoBusca({ valor, aoMudar, placeholder = "Pesquisar", className = "" }) {
+  return (
+    <div className={`relative w-full sm:w-80 ${className}`}>
+      <MagnifyingGlassIcon
+        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+        aria-hidden="true"
+      />
+      <input
+        type="search"
+        value={valor}
+        onChange={(e) => aoMudar(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="h-10 w-full rounded-md border border-borda bg-white pl-9 pr-3 text-sm text-texto outline-none transition placeholder:text-gray-400 focus:border-primaria focus:ring-2 focus:ring-primaria/30"
+      />
+    </div>
+  );
+}
 
 // Barra cinza de filtros/ordenação usada nas listas de editais.
 
@@ -71,8 +92,38 @@ export function proximaOrdem(atual) {
   return atual === null ? "asc" : atual === "asc" ? "desc" : null;
 }
 
-// Ordena pelo prazo de submissão (sem prazo vai para o fim) ou por organização. Não altera `lista`.
-export function ordenarEditais(lista, { ordemPrazo, ordemOrg }) {
+// Agências de fomento do filtro "Organização".
+export const AGENCIAS = ["FAPESC", "FINEP", "CNPq", "CAPES"];
+
+// Se o edital é da agência escolhida ("" = todas).
+export function daAgencia(edital, agencia) {
+  return !agencia || (edital?.organizacao || "").toUpperCase().includes(agencia.toUpperCase());
+}
+
+// Filtro de agência, no mesmo tamanho dos botões da linha de filtros.
+export function SeletorAgencia({ valor, aoMudar }) {
+  return (
+    <select
+      value={valor}
+      onChange={(e) => aoMudar(e.target.value)}
+      aria-label="Organização"
+      className={
+        "h-10 rounded-md border px-3 text-sm font-semibold outline-none transition focus:ring-2 focus:ring-primaria/30 " +
+        (valor ? "border-primaria bg-primaria/10 text-primaria" : "border-divisor bg-white text-texto hover:bg-gray-50")
+      }
+    >
+      <option value="">Todas as organizações</option>
+      {AGENCIAS.map((a) => (
+        <option key={a} value={a}>
+          {a}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+// Ordena pelo prazo de submissão (sem prazo vai para o fim). Não altera `lista`.
+export function ordenarEditais(lista, { ordemPrazo }) {
   if (ordemPrazo) {
     return [...lista].sort((a, b) => {
       const da = parseData(prazoSubmissao(a));
@@ -83,19 +134,13 @@ export function ordenarEditais(lista, { ordemPrazo, ordemOrg }) {
       return ordemPrazo === "asc" ? da - db : db - da;
     });
   }
-  if (ordemOrg) {
-    return [...lista].sort((a, b) => {
-      const oa = a.organizacao || "";
-      const ob = b.organizacao || "";
-      return ordemOrg === "asc" ? oa.localeCompare(ob, "pt-BR") : ob.localeCompare(oa, "pt-BR");
-    });
-  }
   return lista;
 }
 
-export default function BarraFiltros({ children, temFiltro, onLimpar, className = "" }) {
+export default function BarraFiltros({ children, temFiltro, onLimpar, busca, className = "" }) {
   return (
-    <div className={"flex flex-wrap items-center gap-3 rounded-lg border border-borda bg-cinza p-4 " + className}>
+    <div className={"flex flex-wrap items-center gap-3 " + className}>
+      {busca}
       {children}
       {temFiltro && (
         <FiltroBotao icon={<TrashIcon />} onClick={onLimpar} className="ml-auto">

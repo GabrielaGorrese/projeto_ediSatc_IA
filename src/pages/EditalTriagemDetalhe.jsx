@@ -8,19 +8,26 @@ import {
   ExclamationTriangleIcon,
   PaperClipIcon,
   TrashIcon,
+  CalendarDaysIcon,
+  DocumentTextIcon,
+  IdentificationIcon,
+  TagIcon,
 } from "@heroicons/react/24/outline";
+import TituloSecao from "../components/triagem/TituloSecao.jsx";
 import { apiFetch, baixarArquivo, usuarioAtual } from "../api/client.js";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import PerguntaModal from "../components/PerguntaModal.jsx";
 import MotivoModal from "../components/MotivoModal.jsx";
-import { MOTIVOS_DESCARTE_EDITAL } from "../constants/motivos.js";
+import { MOTIVOS_DESCARTE_EDITAL, MOTIVO_OUTRO } from "../constants/motivos.js";
 import Obrigatorio from "../components/Obrigatorio.jsx";
 import { statusEdital } from "../utils/datas.js";
 import { avisar } from "../components/Avisos.jsx";
 import { classesDoTom } from "../components/Selo.jsx";
 import useExecucaoPipeline, { horaDe } from "../hooks/useExecucaoPipeline.js";
 import { formatarTamanho } from "../utils/formato.js";
+import FormularioCuradoria, { SeloResultadoCuradoria } from "../components/triagem/FormularioCuradoria.jsx";
+import { CRITERIOS_CURADORIA, motivoDaCuradoria, pendenciasCuradoria } from "../constants/curadoria.js";
 
 const TAMANHO_MAXIMO_ARQUIVO = 25 * 1024 * 1024; // mesmo limite do servidor
 
@@ -42,6 +49,7 @@ const AREAS = [
 const SECOES_FORM = [
   {
     titulo: "Identificação",
+    icone: IdentificationIcon,
     campos: [
       { nome: "titulo", label: "Título", tipo: "linha", obrigatorio: true, cheio: true },
       { nome: "codigo", label: "Número do edital", tipo: "linha" },
@@ -52,6 +60,7 @@ const SECOES_FORM = [
   },
   {
     titulo: "Prazos",
+    icone: CalendarDaysIcon,
     grade: "md:grid-cols-3",
     campos: [
       { nome: "prazo_abertura", label: "Abertura", tipo: "data", origem: "resumo_prazos" },
@@ -61,11 +70,12 @@ const SECOES_FORM = [
   },
   {
     titulo: "Conteúdo gerado pela IA",
+    icone: DocumentTextIcon,
     tituloNovo: "Conteúdo",
     campos: [
       { nome: "resumo", label: "Resumo", tipo: "area", linhas: 4, cheio: true },
-      { nome: "objetivo_principal", label: "Objetivo principal", tipo: "area", linhas: 3, cheio: true },
-      { nome: "area_atuacao", label: "Área de atuação", tipo: "area", linhas: 2, cheio: true },
+      { nome: "objetivo_principal", label: "Objetivo principal", tipo: "area", linhas: 3 },
+      { nome: "area_atuacao", label: "Área de atuação", tipo: "area", linhas: 3 },
       { nome: "financiamento", label: "Financiamento", tipo: "linha", cheio: true },
       { nome: "custos", label: "Custos", tipo: "area", linhas: 3 },
       { nome: "bolsas", label: "Bolsas", tipo: "area", linhas: 3 },
@@ -178,6 +188,19 @@ function validar(form, base) {
 }
 
 
+// --- Formulário de curadoria -------------------------------------------------
+// Responsável, cargo e data da avaliação são gravados pelo servidor (gerente logado).
+function curadoriaDe(edital) {
+  const salva = edital.curadoria || {};
+  return {
+    criterios: Object.fromEntries(CRITERIOS_CURADORIA.map(({ chave }) => [chave, salva.criterios?.[chave] ?? null])),
+    motivo_reprovacao: salva.motivo_reprovacao || "",
+    motivo_outro: salva.motivo_outro || "",
+  };
+}
+
+const curadoriaAlterada = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+
 // ---------------------------------------------------------------------------
 
 // Página exclusiva de gerentes. O servidor também confere o cargo em todas as rotas.
@@ -189,7 +212,7 @@ export default function EditalTriagemDetalhe({ novo = false, publicado = false }
   const usuario = usuarioAtual();
   if (!usuario.id) return <Navigate to="/" replace />;
   if (usuario.cargo !== "GERENTE") return <Navigate to="/editais-abertos" replace />;
-  return <Revisao usuarioId={usuario.id} novo={novo} publicado={publicado} />;
+  return <Revisao novo={novo} publicado={publicado} />;
 }
 
 function CampoForm({ def, valor, onChange }) {
@@ -223,7 +246,7 @@ function CampoForm({ def, valor, onChange }) {
   );
 }
 
-function Revisao({ usuarioId, novo, publicado }) {
+function Revisao({ novo, publicado }) {
   useTitulo(novo ? "Cadastrar edital" : publicado ? "Editar edital" : "Revisar edital");
   const { id } = useParams();
   // endereços da API: editais publicados têm rotas próprias, fora da triagem
@@ -236,6 +259,13 @@ function Revisao({ usuarioId, novo, publicado }) {
   const [edital, setEdital] = useState(null);
   const [form, setForm] = useState(null);
   const [baseline, setBaseline] = useState(null); // último estado salvo no servidor
+  // formulário de curadoria (só na triagem; editais publicados já passaram por ela)
+  const [curadoria, setCuradoria] = useState(null);
+  const [curadoriaBase, setCuradoriaBase] = useState(null);
+  const [avaliacaoIA, setAvaliacaoIA] = useState(null);
+  // "Conteúdo gerado pela IA" começa recolhido na revisão; aberto no cadastro, na
+  // edição de publicados e quando o resumo falhou (aí os campos são preenchidos à mão)
+  const [conteudoAberto, setConteudoAberto] = useState(null);
   const [arquivos, setArquivos] = useState([]);
   // no cadastro, os arquivos só sobem depois que o edital existir
   const [arquivosNovos, setArquivosNovos] = useState([]);
@@ -271,10 +301,15 @@ function Revisao({ usuarioId, novo, publicado }) {
         setForm(f);
         setBaseline(f);
         setArquivos(e.arquivos || []);
+        const c = curadoriaDe(e);
+        setCuradoria(c);
+        setCuradoriaBase(c);
+        setAvaliacaoIA(e.curadoria_ia || null);
+        setConteudoAberto((aberto) => aberto ?? (novo || publicado || e.resumo_status === "falhou"));
       })
       .catch((err) => setErroCarga(err.message))
       .finally(() => setCarregando(false));
-  }, [novo, query, urlCarga]);
+  }, [novo, publicado, query, urlCarga]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     carregar();
@@ -284,7 +319,10 @@ function Revisao({ usuarioId, novo, publicado }) {
     () => (form && baseline ? diferencas(form, baseline) : {}),
     [form, baseline]
   );
-  const alterado = Object.keys(mudancas).length > 0 || arquivosNovos.length > 0;
+  const comCuradoria = !publicado;
+  const curadoriaMudou = comCuradoria && curadoria && curadoriaBase && curadoriaAlterada(curadoria, curadoriaBase);
+  const alterado = Object.keys(mudancas).length > 0 || arquivosNovos.length > 0 || Boolean(curadoriaMudou);
+  const pendenciasAceite = comCuradoria && curadoria ? pendenciasCuradoria(curadoria) : [];
   const ocupado = salvando || decidindo || enviandoArquivos;
 
   // avisa antes de fechar/recarregar a aba com alterações não salvas
@@ -309,25 +347,43 @@ function Revisao({ usuarioId, novo, publicado }) {
     }));
   }
 
-  async function salvar() {
+  async function gravarCuradoria(editalId, dados = curadoria) {
+    const gravada = await apiFetch(`/triagem/editais/${editalId}/curadoria`, {
+      method: "PUT",
+      body: JSON.stringify(dados),
+    });
+    setEdital((e) => (e ? { ...e, curadoria: gravada } : e));
+    return gravada;
+  }
+
+  // `gravarCuradoriaSempre`: grava o formulário de curadoria mesmo sem mudanças (antes de
+  // aceitar, para os valores sugeridos, como responsável e data, ficarem salvos).
+  async function salvar(gravarCuradoriaSempre = false) {
     setErroForm("");
     const problema = validar(form, baseline);
     if (problema) {
       setErroForm(problema);
       return false;
     }
-    if (!alterado) return true;
+    const gravarCur = comCuradoria && (curadoriaMudou || gravarCuradoriaSempre);
+    if (Object.keys(mudancas).length === 0 && !gravarCur) return true;
 
     setSalvando(true);
     try {
-      const atualizado = await apiFetch(`${baseApi(id)}?${query}`, {
-        method: "PATCH",
-        body: JSON.stringify(mudancas),
-      });
-      const f = formularioDe(atualizado);
-      setEdital(atualizado);
-      setForm(f);
-      setBaseline(f);
+      if (Object.keys(mudancas).length > 0) {
+        const atualizado = await apiFetch(`${baseApi(id)}?${query}`, {
+          method: "PATCH",
+          body: JSON.stringify(mudancas),
+        });
+        const f = formularioDe(atualizado);
+        setEdital(atualizado);
+        setForm(f);
+        setBaseline(f);
+      }
+      if (gravarCur) {
+        await gravarCuradoria(id);
+        setCuradoriaBase(curadoria);
+      }
       setMostrarSalvo(true);
       setTimeout(() => setMostrarSalvo(false), 2500);
       return true;
@@ -352,8 +408,17 @@ function Revisao({ usuarioId, novo, publicado }) {
     setErroForm("");
     setDecidindo(true);
     try {
-      // ao aceitar, as correções pendentes são salvas antes de publicar o edital
-      if (acao === "aceitar" && alterado && !(await salvar())) return;
+      // as correções pendentes (e o formulário de curadoria) são salvas antes da decisão
+      if (acao === "aceitar" && !(await salvar(true))) return;
+      // no descarte, o motivo escolhido na janela vira o motivo da reprovação da curadoria
+      if (acao === "descartar" && comCuradoria && Object.values(curadoria.criterios).some(Boolean)) {
+        const conhecido = !motivo || MOTIVOS_DESCARTE_EDITAL.includes(motivo) || motivo === MOTIVO_OUTRO;
+        await gravarCuradoria(id, {
+          ...curadoria,
+          motivo_reprovacao: conhecido ? motivo || "" : MOTIVO_OUTRO,
+          motivo_outro: conhecido ? "" : motivo,
+        });
+      }
       const extra = motivo ? `&motivo=${encodeURIComponent(motivo)}` : "";
       await apiFetch(`/triagem/editais/${id}/${acao}?${query}${extra}`, { method: "POST" });
       navigate("/editais-triagem", {
@@ -407,11 +472,12 @@ function Revisao({ usuarioId, novo, publicado }) {
     // daqui em diante o edital já existe: se algo falhar, o gerente continua na revisão dele
     try {
       if (arquivosNovos.length > 0) await subirArquivos(criado.id, arquivosNovos);
+      if (aceitar || curadoriaMudou) await gravarCuradoria(criado.id);
     } catch (err) {
       navigate(`/editais-triagem/${criado.id}`, {
         replace: true,
         state: {
-          erro: `O edital foi cadastrado nos pendentes, mas os arquivos não foram enviados: ${err.message}`,
+          erro: `O edital foi cadastrado nos pendentes, mas os arquivos ou a curadoria não foram salvos: ${err.message}`,
         },
       });
       return;
@@ -483,11 +549,44 @@ function Revisao({ usuarioId, novo, publicado }) {
 
   const prazoVencido = form ? statusEdital(form.prazo_limite) === "Vencido" : false;
 
+  // `recolhivel`: { aberto, alternar } deixa a seção abrir e fechar pela setinha do título
+  function renderSecao(titulo, classe = "", recolhivel = null) {
+    const secao = SECOES_FORM.find((s) => s.titulo === titulo);
+    const campos = secao.campos.filter((c) => (c.origem || c.nome) in edital);
+    if (campos.length === 0) return null;
+    const aberto = recolhivel ? recolhivel.aberto : true;
+    return (
+      <section className={`rounded-xl border border-borda bg-cinza p-6 ${classe}`}>
+        <TituloSecao
+          Icone={secao.icone}
+          titulo={(novo && secao.tituloNovo) || secao.titulo}
+          aberto={aberto}
+          onAlternar={recolhivel?.alternar}
+        >
+          {recolhivel && !aberto && (
+            <button
+              type="button"
+              onClick={recolhivel.alternar}
+              className="cursor-pointer text-sm font-semibold text-primaria hover:underline"
+            >
+              Mostrar {campos.length} campos
+            </button>
+          )}
+        </TituloSecao>
+        {aberto && (
+          <div className={`mt-4 grid grid-cols-1 gap-5 ${secao.grade || "md:grid-cols-2"}`}>
+            {campos.map((def) => (
+              <CampoForm key={def.nome} def={def} valor={form[def.nome]} onChange={(v) => atualizar(def.nome, v)} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-8xl rounded-xl bg-white px-5 pt-6 pb-6 sm:px-8 has-[.rodape-fixo]:pb-0">
-        <Header modo="voltar" voltarPara={voltarPara} />
+    <>
+      <LayoutPagina cabecalho={<Header modo="voltar" voltarPara={voltarPara} faixa />}>
 
         {carregando && <EsqueletoPagina secoes={3} />}
 
@@ -548,171 +647,170 @@ function Revisao({ usuarioId, novo, publicado }) {
             )}
             {!novo && edital.erratas?.length > 0 && <ListaErratas erratas={edital.erratas} />}
 
-            {SECOES_FORM.map((secao) => {
-              const campos = secao.campos.filter((c) => (c.origem || c.nome) in edital);
-              if (campos.length === 0) return null;
-              return (
-                <section
-                  key={secao.titulo}
-                  className="mt-6 rounded-xl border border-borda bg-cinza p-6"
-                >
-                  <h2 className="text-lg font-bold text-texto">
-                    {(novo && secao.tituloNovo) || secao.titulo}
-                  </h2>
-                  <div className={`mt-4 grid grid-cols-1 gap-5 ${secao.grade || "md:grid-cols-2"}`}>
-                    {campos.map((def) => (
-                      <CampoForm
-                        key={def.nome}
-                        def={def}
-                        valor={form[def.nome]}
-                        onChange={(v) => atualizar(def.nome, v)}
-                      />
-                    ))}
-                  </div>
+            {/* Telas largas: duas colunas (identificação e arquivos | prazos e áreas);
+                o conteúdo e a curadoria, mais extensos, ocupam a largura toda. */}
+            <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <div className="flex flex-col gap-6">
+                {renderSecao("Identificação")}
+                <section className="flex-1 rounded-xl border border-borda bg-cinza p-6">
+                  <TituloSecao Icone={PaperClipIcon} titulo="Arquivos complementares">
+                    <button
+                      type="button"
+                      onClick={() => inputArquivoRef.current?.click()}
+                      disabled={ocupado}
+                      className="inline-flex items-center gap-2 rounded-md border border-primaria bg-white px-4 py-2 text-sm font-semibold text-primaria transition hover:bg-primaria/10 disabled:opacity-50"
+                    >
+                      <ArrowUpTrayIcon className="h-4 w-4" />
+                      {enviandoArquivos ? "Enviando..." : "Adicionar arquivos"}
+                    </button>
+                    <input
+                      ref={inputArquivoRef}
+                      type="file"
+                      multiple
+                      className="hidden"
+                      data-testid="input-arquivos"
+                      onChange={enviarArquivos}
+                    />
+                  </TituloSecao>
+
+                  {erroArquivos && (
+                    <p role="alert" className="mt-3 text-sm text-red-600">
+                      {erroArquivos}
+                    </p>
+                  )}
+
+                  {novo ? (
+                    arquivosNovos.length === 0 ? (
+                      <p className="mt-4 text-sm text-gray-500">Nenhum arquivo anexado.</p>
+                    ) : (
+                      <ul className="mt-4 space-y-2">
+                        {arquivosNovos.map((a, i) => (
+                          <li
+                            key={`${a.name}-${i}`}
+                            className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2"
+                          >
+                            <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
+                            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-texto">
+                              {a.name}
+                            </span>
+                            <span className="shrink-0 text-xs text-gray-500">{formatarTamanho(a.size)}</span>
+                            <button
+                              type="button"
+                              aria-label={`Remover ${a.name}`}
+                              onClick={() => setArquivosNovos((prev) => prev.filter((_, j) => j !== i))}
+                              disabled={ocupado}
+                              className="shrink-0 cursor-pointer rounded-full p-1 text-gray-500 transition hover:bg-red-50 hover:text-perigo disabled:opacity-50"
+                            >
+                              <TrashIcon className="h-4 w-4" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )
+                  ) : arquivos.length === 0 ? (
+                    <p className="mt-4 text-sm text-gray-500">Nenhum arquivo anexado.</p>
+                  ) : (
+                    <ul className="mt-4 space-y-2">
+                      {arquivos.map((a) => (
+                        <li
+                          key={a.id}
+                          className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2"
+                        >
+                          <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              baixarArquivo(`/editais/${id}/arquivos/${a.id}/download`, a.nome_arquivo).catch((err) =>
+                                avisar(err.message || "Não foi possível baixar o arquivo.", "erro")
+                              )
+                            }
+                            className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-texto hover:text-primaria"
+                          >
+                            {a.nome_arquivo}
+                          </button>
+                          <span className="shrink-0 text-xs text-gray-500">
+                            {formatarTamanho(a.tamanho_bytes)}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Remover ${a.nome_arquivo}`}
+                            onClick={() => setModal({ arquivo: a })}
+                            disabled={ocupado}
+                            className="shrink-0 rounded-full p-1 text-gray-500 transition hover:bg-red-50 hover:text-perigo disabled:opacity-50"
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </section>
-              );
+              </div>
+              <div className="flex flex-col gap-6">
+                {renderSecao("Prazos")}
+                <section className="flex-1 rounded-xl border border-borda bg-cinza p-6">
+                  <TituloSecao Icone={TagIcon} titulo="Áreas" />
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {[...AREAS, ...form.tags.filter((t) => !AREAS.includes(t))].map((area) => {
+                      const ativa = form.tags.includes(area);
+                      return (
+                        <button
+                          key={area}
+                          type="button"
+                          aria-pressed={ativa}
+                          onClick={() => alternarArea(area)}
+                          className={
+                            "cursor-pointer rounded border px-3 py-1.5 text-sm font-bold transition " +
+                            (ativa
+                              ? "border-primaria-clara bg-primaria-suave/40 text-primaria"
+                              : "border-borda bg-white text-gray-500 hover:border-primaria-clara hover:text-primaria")
+                          }
+                        >
+                          {area}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <label
+                    htmlFor="campo-pesquisadores"
+                    className="mt-6 block text-sm font-semibold text-texto"
+                  >
+                    Perfis de pesquisadores necessários
+                  </label>
+                  <textarea
+                    id="campo-pesquisadores"
+                    rows={4}
+                    value={form.pesquisadores}
+                    onChange={(e) => atualizar("pesquisadores", e.target.value)}
+                    className={INPUT}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Um perfil por linha.</p>
+                </section>
+              </div>
+            </div>
+
+            {renderSecao("Conteúdo gerado pela IA", "mt-8", {
+              aberto: Boolean(conteudoAberto),
+              alternar: () => setConteudoAberto((a) => !a),
             })}
 
-            <section className="mt-6 rounded-xl border border-borda bg-cinza p-6">
-              <h2 className="text-lg font-bold text-texto">Áreas</h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {[...AREAS, ...form.tags.filter((t) => !AREAS.includes(t))].map((area) => {
-                  const ativa = form.tags.includes(area);
-                  return (
-                    <button
-                      key={area}
-                      type="button"
-                      aria-pressed={ativa}
-                      onClick={() => alternarArea(area)}
-                      className={
-                        "cursor-pointer rounded border px-3 py-1.5 text-sm font-bold transition " +
-                        (ativa
-                          ? "border-primaria-clara bg-primaria-suave/40 text-primaria"
-                          : "border-borda bg-white text-gray-500 hover:border-primaria-clara hover:text-primaria")
-                      }
-                    >
-                      {area}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <label
-                htmlFor="campo-pesquisadores"
-                className="mt-6 block text-sm font-semibold text-texto"
-              >
-                Perfis de pesquisadores necessários
-              </label>
-              <textarea
-                id="campo-pesquisadores"
-                rows={4}
-                value={form.pesquisadores}
-                onChange={(e) => atualizar("pesquisadores", e.target.value)}
-                className={INPUT}
+            {/* linha horizontal separando o conteúdo do edital da avaliação */}
+            {comCuradoria && curadoria && <hr className="my-8 border-borda" />}
+            {comCuradoria && curadoria && (
+              <FormularioCuradoria
+                valor={curadoria}
+                onChange={setCuradoria}
+                registro={edital.curadoria}
+                avaliacaoIA={avaliacaoIA}
+                onAvaliacaoIA={setAvaliacaoIA}
+                editalId={novo ? null : id}
+                temAlteracoes={Object.keys(mudancas).length > 0}
+                desabilitado={ocupado}
               />
-              <p className="mt-1 text-xs text-gray-500">Um perfil por linha.</p>
-            </section>
+            )}
 
-            <section className="mt-6 rounded-xl border border-borda bg-cinza p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-texto">Arquivos complementares</h2>
-                <button
-                  type="button"
-                  onClick={() => inputArquivoRef.current?.click()}
-                  disabled={ocupado}
-                  className="inline-flex items-center gap-2 rounded-md border border-primaria bg-white px-4 py-2 text-sm font-semibold text-primaria transition hover:bg-primaria/10 disabled:opacity-50"
-                >
-                  <ArrowUpTrayIcon className="h-4 w-4" />
-                  {enviandoArquivos ? "Enviando..." : "Adicionar arquivos"}
-                </button>
-                <input
-                  ref={inputArquivoRef}
-                  type="file"
-                  multiple
-                  className="hidden"
-                  data-testid="input-arquivos"
-                  onChange={enviarArquivos}
-                />
-              </div>
-              <p className="mt-1 text-xs text-gray-500">
-                Depois que o edital for aceito, esses arquivos aparecem na página dele para todos os
-                usuários. Até 25 MB por arquivo.
-              </p>
-
-              {erroArquivos && (
-                <p role="alert" className="mt-3 text-sm text-red-600">
-                  {erroArquivos}
-                </p>
-              )}
-
-              {novo ? (
-                arquivosNovos.length === 0 ? (
-                  <p className="mt-4 text-sm text-gray-500">Nenhum arquivo anexado.</p>
-                ) : (
-                  <ul className="mt-4 space-y-2">
-                    {arquivosNovos.map((a, i) => (
-                      <li
-                        key={`${a.name}-${i}`}
-                        className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2"
-                      >
-                        <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
-                        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-texto">
-                          {a.name}
-                        </span>
-                        <span className="shrink-0 text-xs text-gray-500">{formatarTamanho(a.size)}</span>
-                        <button
-                          type="button"
-                          aria-label={`Remover ${a.name}`}
-                          onClick={() => setArquivosNovos((prev) => prev.filter((_, j) => j !== i))}
-                          disabled={ocupado}
-                          className="shrink-0 cursor-pointer rounded-full p-1 text-gray-500 transition hover:bg-red-50 hover:text-perigo disabled:opacity-50"
-                        >
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )
-              ) : arquivos.length === 0 ? (
-                <p className="mt-4 text-sm text-gray-500">Nenhum arquivo anexado.</p>
-              ) : (
-                <ul className="mt-4 space-y-2">
-                  {arquivos.map((a) => (
-                    <li
-                      key={a.id}
-                      className="flex items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2"
-                    >
-                      <PaperClipIcon className="h-4 w-4 shrink-0 text-icone" />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          baixarArquivo(`/editais/${id}/arquivos/${a.id}/download`, a.nome_arquivo).catch((err) =>
-                            avisar(err.message || "Não foi possível baixar o arquivo.", "erro")
-                          )
-                        }
-                        className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-texto hover:text-primaria"
-                      >
-                        {a.nome_arquivo}
-                      </button>
-                      <span className="shrink-0 text-xs text-gray-500">
-                        {formatarTamanho(a.tamanho_bytes)}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Remover ${a.nome_arquivo}`}
-                        onClick={() => setModal({ arquivo: a })}
-                        disabled={ocupado}
-                        className="shrink-0 rounded-full p-1 text-gray-500 transition hover:bg-red-50 hover:text-perigo disabled:opacity-50"
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <div className="rodape-fixo sticky bottom-0 -mx-5 mt-8 border-t border-borda bg-white px-5 py-4 sm:-mx-8 sm:px-8">
+            <div className="rodape-fixo sticky bottom-0 rounded-b-xl -mx-5 mt-8 border-t border-borda bg-white px-5 py-4 sm:-mx-8 sm:px-8">
               {erroForm && (
                 <p role="alert" className="mb-3 text-sm text-red-600">
                   {erroForm}
@@ -761,6 +859,7 @@ function Revisao({ usuarioId, novo, publicado }) {
                     Cancelar
                   </Link>
                   <div className="flex flex-wrap items-center gap-3">
+                    <SeloResultadoCuradoria curadoria={curadoria} />
                     <button
                       type="button"
                       onClick={() => cadastrar(false)}
@@ -772,8 +871,9 @@ function Revisao({ usuarioId, novo, publicado }) {
                     <button
                       type="button"
                       onClick={() => setModal("cadastrar")}
-                      disabled={ocupado}
-                      className="cursor-pointer rounded-md border border-primaria bg-primaria px-4 py-2 text-sm font-semibold text-white transition hover:bg-primaria-escura disabled:opacity-50"
+                      disabled={ocupado || pendenciasAceite.length > 0}
+                      title={pendenciasAceite.length > 0 ? `Para aceitar, ${pendenciasAceite.join("; ")}.` : undefined}
+                      className="cursor-pointer rounded-md border border-primaria bg-primaria px-4 py-2 text-sm font-semibold text-white transition hover:bg-primaria-escura disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Cadastrar e aceitar
                     </button>
@@ -798,9 +898,10 @@ function Revisao({ usuarioId, novo, publicado }) {
                     ) : (
                       alterado && <span className="text-sm text-gray-500">Alterações não salvas</span>
                     )}
+                    <SeloResultadoCuradoria curadoria={curadoria} />
                     <button
                       type="button"
-                      onClick={salvar}
+                      onClick={() => salvar()}
                       disabled={!alterado || ocupado}
                       className="rounded-md border border-primaria bg-white px-4 py-2 text-sm font-semibold text-primaria transition hover:bg-primaria/10 disabled:opacity-50"
                     >
@@ -809,8 +910,9 @@ function Revisao({ usuarioId, novo, publicado }) {
                     <button
                       type="button"
                       onClick={() => setModal("aceitar")}
-                      disabled={ocupado}
-                      className="rounded-md border border-primaria bg-primaria px-4 py-2 text-sm font-semibold text-white transition hover:bg-primaria-escura disabled:opacity-50"
+                      disabled={ocupado || pendenciasAceite.length > 0}
+                      title={pendenciasAceite.length > 0 ? `Para aceitar, ${pendenciasAceite.join("; ")}.` : undefined}
+                      className="rounded-md border border-primaria bg-primaria px-4 py-2 text-sm font-semibold text-white transition hover:bg-primaria-escura disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Aceitar edital
                     </button>
@@ -820,7 +922,7 @@ function Revisao({ usuarioId, novo, publicado }) {
             </div>
           </>
         )}
-      </main>
+      </LayoutPagina>
 
       <PerguntaModal
         aberto={modal === "aceitar"}
@@ -852,6 +954,7 @@ function Revisao({ usuarioId, novo, publicado }) {
         titulo="Descartar edital?"
         mensagem="Ele irá para Arquivados e deixará de aparecer na triagem. Um gerente pode desarquivá-lo depois."
         motivos={MOTIVOS_DESCARTE_EDITAL}
+        motivoInicial={(curadoria && motivoDaCuradoria(curadoria)) || avaliacaoIA?.motivo_reprovacao || ""}
         textoConfirmar="Descartar"
         textoCancelar="Não descartar"
         aoConfirmar={(motivo) => decidir("descartar", motivo)}
@@ -867,7 +970,7 @@ function Revisao({ usuarioId, novo, publicado }) {
         aoConfirmar={() => removerArquivo(modal.arquivo)}
         aoFechar={() => setModal(null)}
       />
-    </div>
+    </>
   );
 }
 

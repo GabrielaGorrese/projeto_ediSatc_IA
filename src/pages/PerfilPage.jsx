@@ -4,12 +4,11 @@ import { avisar } from "../components/Avisos.jsx";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { apiFetch, API_URL, usuarioAtual } from "../api/client.js";
 import { Link, useParams } from "react-router-dom";
-import SideBar from "../components/SideBar.jsx";
+import LayoutPagina from "../components/LayoutPagina.jsx";
 import Header from "../components/Header.jsx";
 import {
-  UserIcon,
-  ShieldCheckIcon,
   FolderIcon,
+  BuildingLibraryIcon,
   CameraIcon,
   EnvelopeIcon,
   CalendarDaysIcon,
@@ -18,15 +17,12 @@ import {
 import AvisoVazio from "../components/AvisoVazio.jsx";
 import { SeloStatusProjeto } from "../components/Selo.jsx";
 import PrazoAvaliacao from "../components/PrazoAvaliacao.jsx";
-import SeletorChips from "../components/SeletorChips.jsx";
 import Secao, { BOTAO } from "../components/Secao.jsx";
-import { AREAS_INTERESSE } from "../constants/projeto.js";
+import CategoriaTag from "../components/CategoriaTag.jsx";
+import { FolderOpenIcon as IconeProjetos } from "@heroicons/react/24/outline";
 import EditarPerfilModal from "../components/EditarPerfilModal.jsx";
+import { cargoDe } from "../constants/cargos.js";
 
-const CARGOS = {
-  GERENTE: { nome: "Gerente", Icone: ShieldCheckIcon },
-  COLABORADOR: { nome: "Colaborador", Icone: UserIcon },
-};
 
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const moedaCompacta = new Intl.NumberFormat("pt-BR", {
@@ -48,7 +44,7 @@ function Avatar({ usuario, versao, editavel, enviando, onEscolher, onErro, erro 
   const tamanho = "h-28 w-28 sm:h-32 sm:w-32";
   return (
     <div
-      className={`group/foto relative shrink-0 rounded-full bg-white p-1 shadow-md ${tamanho} ${editavel ? "cursor-pointer" : ""}`}
+      className={`group/foto relative shrink-0 rounded-full border border-borda bg-white p-1 ${tamanho} ${editavel ? "cursor-pointer" : ""}`}
       onClick={editavel ? onEscolher : undefined}
       role={editavel ? "button" : undefined}
       tabIndex={editavel ? 0 : undefined}
@@ -92,104 +88,12 @@ function Numero({ valor, rotulo, title }) {
   );
 }
 
-function Area({ children }) {
-  return (
-    <span className="inline-block rounded border border-primaria-clara bg-primaria-suave/25 px-3 py-1 text-sm font-bold text-primaria">
-      {children}
-    </span>
-  );
-}
-
-function AreasInteresse({ usuario, editavel, onSalvo }) {
-  const [editando, setEditando] = useState(false);
-  const [selecao, setSelecao] = useState(usuario.tag ?? []);
-  const [salvando, setSalvando] = useState(false);
-  const atuais = usuario.tag ?? [];
-
-  // áreas antigas que não estão mais na lista padrão continuam selecionáveis
-  const opcoes = useMemo(
-    () => [...new Set([...AREAS_INTERESSE, ...atuais])].map((a) => ({ valor: a, label: a })),
-    [atuais]
-  );
-
-  function abrir() {
-    setSelecao(atuais);
-    setEditando(true);
-  }
-
-  async function salvar() {
-    if (selecao.length === 0) {
-      avisar("Escolha pelo menos uma área.", "erro");
-      return;
-    }
-    setSalvando(true);
-    try {
-      const res = await apiFetch(`/usuarios/${usuario.id}/areas`, {
-        method: "PUT",
-        body: JSON.stringify({ tag: selecao }),
-      });
-      onSalvo(res.tag);
-      setEditando(false);
-      avisar("Áreas de interesse atualizadas.");
-    } catch (err) {
-      avisar(err.message || "Não foi possível salvar as áreas.", "erro");
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <Secao
-      titulo="Áreas de interesse"
-      descricao={
-        editavel
-          ? "Você é avisado quando um edital destas áreas é publicado."
-          : "Áreas em que esta pessoa atua ou tem interesse."
-      }
-      acao={
-        editavel &&
-        !editando && (
-          <button type="button" onClick={abrir} className={BOTAO.neutro}>
-            <PencilSquareIcon className="h-4 w-4" />
-            Editar
-          </button>
-        )
-      }
-    >
-      {editando ? (
-        <>
-          <SeletorChips opcoes={opcoes} selecionados={selecao} onChange={setSelecao} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={salvar} disabled={salvando} className={BOTAO.primario}>
-              {salvando ? "Salvando..." : "Salvar"}
-            </button>
-            <button type="button" onClick={() => setEditando(false)} disabled={salvando} className={BOTAO.neutro}>
-              Cancelar
-            </button>
-          </div>
-        </>
-      ) : atuais.length === 0 ? (
-        <p className="text-sm text-gray-500">
-          Nenhuma área informada.
-          {editavel && " Escolha suas áreas para receber avisos de novos editais."}
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {atuais.map((a) => (
-            <Area key={a}>{a}</Area>
-          ))}
-        </div>
-      )}
-    </Secao>
-  );
-}
-
 function ProjetoCard({ projeto }) {
   const valor = Number(projeto.valor);
   return (
     <Link
       to={`/projetos/${projeto.id}`}
-      className="group flex flex-col gap-2 rounded-lg border border-borda bg-white p-4 shadow-sm transition hover:border-primaria hover:shadow-md"
+      className="group flex flex-col gap-2 rounded-lg border border-borda bg-white p-4 transition hover:border-primaria"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
@@ -217,9 +121,9 @@ function AbaProjetos({ abaAtiva, setAbaAtiva, abas }) {
   const indiceAtivo = abas.findIndex((a) => a.key === abaAtiva);
 
   return (
-    <div role="tablist" className="relative grid grid-cols-2 gap-1 rounded-lg bg-primaria-fundo p-1 sm:max-w-md">
+    <div role="tablist" className="relative grid grid-cols-2 gap-1 rounded-lg bg-primaria-fundo p-1">
       <div
-        className="absolute inset-y-1 w-[calc(50%-4px)] rounded-md bg-white shadow-sm transition-transform duration-300 ease-out"
+        className="absolute inset-y-1 w-[calc(50%-4px)] rounded-md border border-borda bg-white transition-transform duration-300 ease-out"
         style={{ transform: `translateX(calc(${indiceAtivo * 100}% + ${indiceAtivo * 8}px))` }}
       />
       {abas.map((aba) => (
@@ -327,27 +231,20 @@ export default function PerfilPage() {
     localStorage.setItem("usuario", JSON.stringify({ ...sessao, ...campos }));
   }
 
-  function areasSalvas(tag) {
-    atualizarSessao({ tag });
-    setUsuario((prev) => ({ ...prev, tag }));
-  }
-
   function dadosSalvos(atualizado, { senhaAlterada }) {
-    atualizarSessao({ nome: atualizado.nome, email: atualizado.email });
-    setUsuario((prev) => ({ ...prev, nome: atualizado.nome, email: atualizado.email }));
+    const campos = { nome: atualizado.nome, email: atualizado.email, tag: atualizado.tag };
+    atualizarSessao(campos);
+    setUsuario((prev) => ({ ...prev, ...campos }));
     setEditandoPerfil(false);
     avisar(senhaAlterada ? "Perfil e senha atualizados." : "Perfil atualizado.");
   }
 
   const listaAtiva = abaAtiva === "solicitante" ? projetos.solicitante : projetos.membro;
-  const cargo = CARGOS[usuario?.cargo] ?? { nome: usuario?.cargo, Icone: UserIcon };
+  const cargo = cargoDe(usuario?.cargo);
   const desde = membroDesde(usuario?.criado_em);
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "#fff" }}>
-      <SideBar className="h-full flex-shrink-0" />
-      <main className="mx-auto w-full max-w-8xl flex-1 overflow-y-auto rounded-xl bg-white px-5 py-6 sm:px-8 sm:py-6">
-        <Header modo="voltar" />
+    <LayoutPagina cabecalho={<Header modo="voltar" faixa />}>
 
         {carregando ? (
           <EsqueletoPagina secoes={2} />
@@ -392,6 +289,12 @@ export default function PerfilPage() {
                     {ehProprioPerfil && <span className="text-xs text-gray-400">(você)</span>}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-gray-500 sm:justify-start">
+                    {usuario.instituicao && (
+                      <span className="flex items-center gap-1.5">
+                        <BuildingLibraryIcon className="h-4 w-4 text-icone" />
+                        {usuario.instituicao}
+                      </span>
+                    )}
                     <a href={`mailto:${usuario.email}`} className="flex items-center gap-1.5 hover:text-primaria">
                       <EnvelopeIcon className="h-4 w-4 text-icone" />
                       {usuario.email}
@@ -403,6 +306,17 @@ export default function PerfilPage() {
                       </span>
                     )}
                   </div>
+                  {/* áreas de interesse (editadas em "Editar perfil") */}
+                  {usuario.tag?.length > 0 && (
+                    <div
+                      className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start"
+                      aria-label="Áreas de interesse"
+                    >
+                      {usuario.tag.map((a) => (
+                        <CategoriaTag key={a}>{a}</CategoriaTag>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {ehProprioPerfil && (
@@ -413,7 +327,11 @@ export default function PerfilPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3 border-t border-borda bg-cinza px-5 py-4 sm:px-6 lg:grid-cols-4">
+            </section>
+
+            <Secao titulo="Projetos" Icone={IconeProjetos}>
+              {/* indicadores dos projetos, acima das abas */}
+              <div className="mb-5 grid grid-cols-2 gap-3 border-b border-borda pb-5 lg:grid-cols-4">
                 <Numero valor={projetos.solicitante.length} rotulo="Projetos criados" />
                 <Numero valor={projetos.membro.length} rotulo="Participações em equipes" />
                 <Numero valor={resumo.aprovados} rotulo="Projetos aprovados" />
@@ -423,11 +341,6 @@ export default function PerfilPage() {
                   title={resumo.valorSolicitado ? moeda.format(resumo.valorSolicitado) : undefined}
                 />
               </div>
-            </section>
-
-            <AreasInteresse usuario={usuario} editavel={ehProprioPerfil} onSalvo={areasSalvas} />
-
-            <Secao titulo="Projetos">
               <AbaProjetos
                 abaAtiva={abaAtiva}
                 setAbaAtiva={setAbaAtiva}
@@ -462,7 +375,6 @@ export default function PerfilPage() {
             aoSalvar={dadosSalvos}
           />
         )}
-      </main>
-    </div>
+      </LayoutPagina>
   );
 }

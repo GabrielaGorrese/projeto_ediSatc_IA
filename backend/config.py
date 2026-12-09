@@ -19,3 +19,32 @@ LIMITE_EDITAIS = int(os.getenv('LIMITE_EDITAIS', '0'))
 # só grava na planilha com GRAVAR_SHEETS=true (antes a comparação estava invertida)
 GRAVAR_SHEETS = os.getenv('GRAVAR_SHEETS', 'false').strip().lower() in ('true', '1', 'sim')
 PLANILHA_ID = os.getenv('PLANILHA_ID', "")
+# guia de curadoria com IA gerado sozinho quando um edital chega à triagem
+CURADORIA_IA_AUTOMATICA = os.getenv('CURADORIA_IA_AUTOMATICA', 'true').strip().lower() in ('true', '1', 'sim')
+# perfil da instituição usado pelo guia de curadoria com IA (resumo/curadoriaGemini.py):
+# quanto mais preciso (natureza jurídica, cursos, laboratórios, grupos de pesquisa),
+# melhor a IA avalia elegibilidade, aderência e capacidade institucional.
+PERFIL_INSTITUCIONAL = os.getenv('PERFIL_INSTITUCIONAL') or (
+    "SATC (Associação Beneficente da Indústria Carbonífera de Santa Catarina), instituição "
+    "privada sem fins lucrativos de Criciúma/SC, mantenedora do Centro Universitário UniSATC "
+    "e de escolas de educação básica e técnica. Atua em ensino técnico, graduação, "
+    "pós-graduação, pesquisa aplicada, extensão e inovação, com Núcleo de Inovação "
+    "Tecnológica (NIT). Áreas de atuação e interesse estratégico: Inovação, "
+    "Empreendedorismo, Biotecnologia, Sustentabilidade, Industrial, Marketing, Computação, "
+    "Mecânica e Elétrica."
+)
+
+# --- E-mail (envio da senha de pesquisadores externos) ------------------------
+# Servidor SMTP. Sem SMTP_HOST o cadastro de pesquisadores externos fica
+# indisponível, a não ser com EMAIL_CONSOLE=true (só para desenvolvimento: o
+# e-mail, com a senha, é escrito no log da API em vez de ser enviado).
+SMTP_HOST = os.getenv('SMTP_HOST', '').strip()
+SMTP_PORTA = int(os.getenv('SMTP_PORTA', '587'))
+SMTP_USUARIO = os.getenv('SMTP_USUARIO', '').strip()
+SMTP_SENHA = os.getenv('SMTP_SENHA', '')
+# true: conexão SSL direta (porta 465); false: STARTTLS (porta 587)
+SMTP_SSL = os.getenv('SMTP_SSL', 'false').strip().lower() in ('true', '1', 'sim')
+SMTP_REMETENTE = os.getenv('SMTP_REMETENTE', '').strip() or SMTP_USUARIO
+EMAIL_CONSOLE = os.getenv('EMAIL_CONSOLE', 'false').strip().lower() in ('true', '1', 'sim')
+# endereço do front-end, usado no link de acesso dos e-mails
+FRONTEND_URL = os.getenv('FRONTEND_URL', '').strip().rstrip('/')
