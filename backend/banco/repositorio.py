@@ -339,6 +339,12 @@ def deletar_edital(conn, edital_id, ator_id=None):
         caminhos = [r[0] for r in cur.fetchall()]
         cur.execute("SELECT caminho_arquivo FROM edital_arquivos WHERE edital_id = %s", (edital_id,))
         caminhos += [r[0] for r in cur.fetchall()]
+        # guarda o que identifica o edital, para a busca não trazê-lo de volta
+        cur.execute(
+            """INSERT INTO editais_excluidos (titulo, organizacao, pagina_link, edital_link, excluido_por)
+               SELECT titulo, organizacao, pagina_link, edital_link, %s FROM editais WHERE id = %s""",
+            (ator_id, edital_id),
+        )
         cur.execute("DELETE FROM editais WHERE id = %s RETURNING id", (edital_id,))
         linha = cur.fetchone()
     conn.commit()
@@ -1710,11 +1716,25 @@ def _dados_dashboard_interno(cur):
         SELECT unnest(areas_interesse) AS rotulo, COUNT(*) AS valor
         FROM projetos GROUP BY 1 ORDER BY 2 DESC, 1
     """)
-    projetos_coordenador = _todos(cur, """
-        SELECT TRIM(coordenador) AS rotulo, COUNT(*) AS valor,
-               COUNT(*) FILTER (WHERE status = 'aprovado') AS aprovados
-        FROM projetos WHERE NULLIF(TRIM(coordenador), '') IS NOT NULL
-        GROUP BY 1 ORDER BY 2 DESC, 3 DESC, 1
+    # Projetos por pesquisador: em quantos projetos cada usuário é líder
+    # (coordenador) e em quantos participa só como membro da equipe.
+    projetos_pesquisador = _todos(cur, """
+        WITH participacoes AS (
+            SELECT p.coordenador_id AS usuario_id, TRUE AS lider
+            FROM projetos p WHERE p.coordenador_id IS NOT NULL
+            UNION ALL
+            SELECT m.usuario_id, FALSE
+            FROM projeto_membros m JOIN projetos p ON p.id = m.projeto_id
+            WHERE p.coordenador_id IS DISTINCT FROM m.usuario_id
+        )
+        SELECT u.id                             AS id,
+               u.nome                           AS rotulo,
+               COUNT(*) FILTER (WHERE lider)     AS lider,
+               COUNT(*) FILTER (WHERE NOT lider) AS equipe,
+               COUNT(*)                          AS total
+        FROM participacoes x JOIN usuarios u ON u.id = x.usuario_id
+        GROUP BY u.id, u.nome
+        ORDER BY total DESC, lider DESC, u.nome
     """)
 
     # --- Potencial de captação ---------------------------------------------
@@ -1743,7 +1763,7 @@ def _dados_dashboard_interno(cur):
             **projetos,
             "motivos": motivos_rejeicao,
             "por_area": projetos_area,
-            "por_coordenador": projetos_coordenador,
+            "por_pesquisador": projetos_pesquisador,
         },
         "captacao": {**captacao, "por_agencia": recursos_agencia, "ods_aprovados": ods_aprovados},
     }
@@ -1887,6 +1907,22 @@ def encontrar_edital_existente(conn, edital_link, pagina_link=None, titulo=None,
             {"pdf": edital_link, "pagina": pagina_link, "titulo": titulo, "org": organizacao},
         )
         return cur.fetchone()
+
+
+def edital_foi_excluido(conn, edital_link, pagina_link=None, titulo=None, organizacao=None):
+    """O edital encontrado pelo scraping foi excluído por um gerente (mesmo PDF,
+    mesma página ou mesmo título e organização)?"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT 1 FROM editais_excluidos
+               WHERE edital_link = %(pdf)s
+                  OR (%(pagina)s::text IS NOT NULL AND pagina_link = %(pagina)s)
+                  OR (%(titulo)s::text IS NOT NULL AND lower(trim(titulo)) = lower(trim(%(titulo)s))
+                      AND organizacao IS NOT DISTINCT FROM %(org)s)
+               LIMIT 1""",
+            {"pdf": edital_link, "pagina": pagina_link, "titulo": titulo, "org": organizacao},
+        )
+        return cur.fetchone() is not None
 
 
 def registrar_errata(conn, edital_id, titulo, link):

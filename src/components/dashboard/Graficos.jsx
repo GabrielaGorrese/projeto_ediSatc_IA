@@ -1,17 +1,18 @@
 import { useRef, useState } from "react";
 
 // Componentes de gráfico do dashboard, feitos em HTML/CSS (sem biblioteca).
-// Paleta: série única em verde; duas séries em verde-escuro + verde-claro
-// (mesma família da marca, com contraste de claridade entre elas); status de projeto em verde/âmbar/cinza, sempre com legenda,
-// rótulos e tooltip, para a cor nunca ser o único canal.
+// Paleta: só os tons da identidade visual (ver @theme em index.css), para os
+// gráficos conversarem com o resto do sistema. Séries e status se diferenciam
+// pela claridade do verde (escuro → claro → cinza esverdeado), sempre com
+// legenda, rótulos e tooltip, para a cor nunca ser o único canal.
 export const CORES = {
-  serie1: "#348953",
-  serie2: "#9fcfad",
-  aprovado: "#348953",
-  pendente: "#f2a600",
-  arquivado: "#a4a4a4",
-  grade: "#dde3dc",
-  eixo: "#c2c2c2",
+  serie1: "#348953",    // primaria
+  serie2: "#a9d6b3",    // entre primaria-clara e primaria-suave
+  aprovado: "#348953",  // primaria
+  pendente: "#a9d6b3",  // verde claro: ainda em andamento
+  arquivado: "#c4ccc3", // cinza esverdeado (próximo de borda/divisor)
+  grade: "#e3e8e2",
+  eixo: "#b9c3b8",      // divisor
 };
 
 // ---------------------------------------------------------------------------
@@ -254,7 +255,7 @@ export function Colunas({ dados, series, modo = "empilhado", formatarValor = for
                 return (
                   <div
                     key={d.rotulo}
-                    className="group relative flex h-full flex-1 cursor-default items-end justify-center gap-0.5 rounded-sm hover:bg-gray-100/70"
+                    className="group relative flex h-full flex-1 cursor-default items-end justify-center gap-0.5 rounded-sm hover:bg-cinza-medio"
                     onMouseMove={(e) => mostrar(e, conteudo)}
                   >
                     {modo === "empilhado" ? (
@@ -320,14 +321,25 @@ export function Colunas({ dados, series, modo = "empilhado", formatarValor = for
 }
 
 // ---------------------------------------------------------------------------
-// Barras horizontais (ranking), com uma ou duas séries
+// Barras horizontais (ranking), com uma ou duas séries. Com `empilhado`, as
+// séries viram segmentos de uma barra só (o comprimento é o total).
 // ---------------------------------------------------------------------------
 
-export function BarrasHorizontais({ itens, series, formatarValor = formatar.numero, larguraRotulo = "w-36", limite }) {
+export function BarrasHorizontais({
+  itens,
+  series,
+  formatarValor = formatar.numero,
+  larguraRotulo = "w-36",
+  limite,
+  empilhado = false,
+}) {
   const { ref, tip, mostrar, esconder } = useTooltip();
   const lista = limite ? itens.slice(0, limite) : itens;
   if (lista.length === 0) return <Vazio />;
-  const maximo = Math.max(1, ...lista.flatMap((it) => series.map((s) => Number(it[s.chave]) || 0)));
+  const total = (it) => series.reduce((soma, s) => soma + (Number(it[s.chave]) || 0), 0);
+  const maximo = empilhado
+    ? Math.max(1, ...lista.map(total))
+    : Math.max(1, ...lista.flatMap((it) => series.map((s) => Number(it[s.chave]) || 0)));
 
   return (
     <div>
@@ -336,8 +348,8 @@ export function BarrasHorizontais({ itens, series, formatarValor = formatar.nume
         <ul className="space-y-2.5">
           {lista.map((it) => (
             <li
-              key={it.rotulo}
-              className="flex cursor-default items-center gap-3 rounded-sm hover:bg-gray-50"
+              key={it.id ?? it.rotulo}
+              className="flex cursor-default items-center gap-3 rounded-sm hover:bg-cinza-medio"
               onMouseMove={(e) =>
                 mostrar(
                   e,
@@ -346,6 +358,11 @@ export function BarrasHorizontais({ itens, series, formatarValor = formatar.nume
                     {series.map((s) => (
                       <LinhaTooltip key={s.chave} cor={series.length > 1 ? s.cor : null} nome={s.nome} valor={formatarValor(it[s.chave])} />
                     ))}
+                    {empilhado && series.length > 1 && (
+                      <div className="mt-1 border-t border-borda pt-1">
+                        <LinhaTooltip nome="Total" valor={formatarValor(total(it))} />
+                      </div>
+                    )}
                   </>
                 )
               }
@@ -353,6 +370,30 @@ export function BarrasHorizontais({ itens, series, formatarValor = formatar.nume
               <span className={`${larguraRotulo} shrink-0 truncate text-xs text-texto`} title={it.rotuloCompleto || it.rotulo}>
                 {it.rotulo}
               </span>
+              {empilhado ? (
+                <div className="flex flex-1 items-center gap-2">
+                  <div className="flex h-2.5 gap-px" style={{ width: `${(total(it) / maximo) * 100}%` }}>
+                    {series.map((s, k) => {
+                      const v = Number(it[s.chave]) || 0;
+                      if (!v) return null;
+                      const ultimo = series.slice(k + 1).every((o) => !Number(it[o.chave]));
+                      return (
+                        <div
+                          key={s.chave}
+                          className="h-full"
+                          style={{
+                            width: `${(v / total(it)) * 100}%`,
+                            minWidth: 3,
+                            background: s.cor,
+                            borderRadius: ultimo ? "0 4px 4px 0" : 0,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <span className="text-[11px] font-semibold tabular-nums text-texto">{formatarValor(total(it))}</span>
+                </div>
+              ) : (
               <div className="flex flex-1 flex-col gap-0.5">
                 {series.map((s) => {
                   const v = Number(it[s.chave]) || 0;
@@ -372,6 +413,7 @@ export function BarrasHorizontais({ itens, series, formatarValor = formatar.nume
                   );
                 })}
               </div>
+              )}
             </li>
           ))}
         </ul>
@@ -462,7 +504,7 @@ export function Funil({ etapas }) {
                 )}
               </span>
             </div>
-            <div className="h-3 w-full rounded bg-gray-100">
+            <div className="h-3 w-full rounded bg-cinza-medio">
               <div
                 className="h-full rounded"
                 style={{

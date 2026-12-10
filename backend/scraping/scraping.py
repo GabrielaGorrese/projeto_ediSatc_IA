@@ -1,9 +1,22 @@
 # Webscraping das agências de fomento.
 #
-# FAPESC e FINEP estão ligadas ao pipeline (pipeline.FONTES). As funções de
-# CNPq e CAPES ficam aqui como ponto de partida, mas ainda usam o formato antigo
-# de retorno e não foram validadas contra os sites atuais.
+# FAPESC, FINEP e CNPq estão ligadas ao pipeline (pipeline.FONTES) e devolvem o
+# mesmo relatório: {"fonte", "editais", "paginas", "vencidos", "falhas", "avisos"}.
+# A função da CAPES fica aqui como ponto de partida, mas ainda usa o formato
+# antigo de retorno e não foi validada contra o site atual.
+#
+# Sempre que o site oferece os dados prontos (API ou HTML estático), a coleta usa
+# requests, que é rápido e não depende do Chrome. O Selenium fica só para o que
+# o site monta por JavaScript sem API pública (os documentos da FINEP).
 
+from datetime import date, datetime
+from urllib.parse import urljoin
+from zoneinfo import ZoneInfo
+
+import re
+
+import requests
+from bs4 import BeautifulSoup
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
@@ -12,12 +25,6 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, StaleElementReferenceException
-
-from datetime import datetime, date
-
-import re
-
-# configura driver selenium para chrome
 
 
 def conectarWebDriver():
@@ -30,85 +37,147 @@ def conectarWebDriver():
     driver = webdriver.Chrome(service=service, options=options)
     return driver
 
-# site fapesc
 
-URL_FAPESC = "https://fapesc.sc.gov.br/chamadas-abertas/"
+# ---------------------------------------------------------------------------
+# Comum
+# ---------------------------------------------------------------------------
 
-# XPath "sem diferenciar maiúsculas": translate() para minúsculas (com acentos comuns)
-_MINUSC = "translate({}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZÇÃÁÉÍÓÚÊÔ', 'abcdefghijklmnopqrstuvwxyzçãáéíóúêô')"
+_CABECALHOS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) WebNIT-SATC"}
+_TIMEOUT = 60
+_FUSO = ZoneInfo("America/Sao_Paulo")
 _RE_DATA = re.compile(r"\b\d{2}/\d{2}/\d{4}\b")
-_RE_ERRATA = re.compile(r"retifica|errata", re.IGNORECASE)
+_RE_ERRATA = re.compile(r"retifica|rratifica|errata", re.IGNORECASE)
+_RE_CODIGO = re.compile(r"\b(\d{1,3}/\d{4})\b")
 
 
 class ColetaFalhou(Exception):
-    """A coleta não pôde nem começar (Chrome não abriu, site fora do ar...)."""
+    """A coleta não pôde nem começar (site fora do ar, Chrome não abriu...)."""
 
 
-def _primeiro(driver, xpaths):
-    """Primeiro elemento encontrado entre os XPaths (em ordem). Devolve (elemento, índice)."""
-    for i, xpath in enumerate(xpaths):
-        elementos = driver.find_elements(By.XPATH, xpath)
-        if elementos:
-            return elementos[0], i
-    return None, None
+def _get(url, **params):
+    resposta = requests.get(url, params=params or None, headers=_CABECALHOS, timeout=_TIMEOUT)
+    resposta.raise_for_status()
+    return resposta
 
 
-def _ler_pagina_fapesc(driver, url):
-    """Lê uma página de edital da FAPESC. Devolve (dados, avisos).
+def _html(url, **params):
+    return BeautifulSoup(_get(url, **params).text, "html.parser")
+
+
+def _texto_html(html):
+    return BeautifulSoup(html or "", "html.parser").get_text(" ", strip=True)
+
+
+def _vencido(prazo_final):
+    return prazo_final != "--" and datetime.strptime(prazo_final, "%d/%m/%Y").date() < date.today()
+
+
+def _codigo(titulo):
+    achado = _RE_CODIGO.search(titulo)
+    return achado.group(1) if achado else None
+
+
+def _relatorio(fonte):
+    return {"fonte": fonte, "editais": [], "paginas": 0, "vencidos": 0, "falhas": [], "avisos": []}
+
+
+# ---------------------------------------------------------------------------
+# FAPESC
+#
+# O site é WordPress. As chamadas abertas são os posts da categoria
+# "chamadas-abertas", que a API REST do WordPress (/wp-json) entrega com o
+# conteúdo completo numa única requisição. Se a API sair do ar, a coleta lê a
+# página da categoria e cada post em HTML (mesmo conteúdo, mais requisições).
+# ---------------------------------------------------------------------------
+
+SITE_FAPESC = "https://fapesc.sc.gov.br"
+CATEGORIA_FAPESC = "chamadas-abertas"
+URL_FAPESC = f"{SITE_FAPESC}/category/{CATEGORIA_FAPESC}/"
+_RE_FLUXO_CONTINUO = re.compile(r"fluxo\s+cont[ií]nuo", re.IGNORECASE)
+_RE_NAO_E_EDITAL_FAPESC = re.compile(r"resultado|formul[aá]rio|manual|passo a passo|anexo", re.IGNORECASE)
+
+
+def _posts_fapesc_api():
+    """[(titulo, url, html do conteúdo)] pela API do WordPress."""
+    api = f"{SITE_FAPESC}/wp-json/wp/v2"
+    categorias = _get(f"{api}/categories", slug=CATEGORIA_FAPESC, _fields="id").json()
+    if not categorias:
+        raise ValueError(f"categoria '{CATEGORIA_FAPESC}' não encontrada na API")
+    posts, pagina = [], 1
+    while True:
+        resposta = _get(
+            f"{api}/posts", categories=categorias[0]["id"], per_page=100, page=pagina,
+            _fields="link,title,content",
+        )
+        posts += [
+            (_texto_html(p["title"]["rendered"]), p["link"], p["content"]["rendered"])
+            for p in resposta.json()
+        ]
+        if pagina >= int(resposta.headers.get("X-WP-TotalPages", 1)):
+            return posts
+        pagina += 1
+
+
+def _posts_fapesc_html():
+    """Mesmo resultado de _posts_fapesc_api, lendo as páginas do site."""
+    sopa = _html(URL_FAPESC)
+    urls = []
+    for a in sopa.select("main article h2 a[href], main article h3 a[href]"):
+        if a["href"] not in urls:
+            urls.append(a["href"])
+    posts = []
+    for url in urls:
+        pagina = _html(url)
+        conteudo = pagina.select_one("main .entry-content") or pagina.find("main") or pagina
+        h1 = pagina.find("h1")
+        posts.append((h1.get_text(" ", strip=True) if h1 else "", url, str(conteudo)))
+    return posts
+
+
+def _ler_post_fapesc(titulo, url, html):
+    """Extrai os dados de uma chamada da FAPESC. Devolve (dados, avisos).
     Levanta ValueError com a explicação se faltar algo essencial."""
-    avisos = []
-    driver.get(url)
-
-    # título
-    h1, _ = _primeiro(driver, ["//h1"])
-    titulo = h1.text.strip() if h1 is not None else ""
-    if not titulo:
-        meta = driver.find_elements(By.XPATH, "//meta[@property='og:title']")
-        titulo = (meta[0].get_attribute("content") if meta else driver.title or "").split(" – ")[0].strip()
-        if titulo:
-            avisos.append("título lido do cabeçalho da página (sem <h1>)")
     if not titulo:
         raise ValueError("título do edital não encontrado")
+    avisos = []
+    sopa = BeautifulSoup(html, "html.parser")
 
-    # prazos: <p> com "Prazo" (padrão do site) ou qualquer texto com "prazo"
-    elemento, alternativa = _primeiro(driver, [
-        "//p[contains(text(), 'Prazo')]",
-        f"//*[contains({_MINUSC.format('text()')}, 'prazo') and not(self::script) and not(self::style)]",
-    ])
-    datas = _RE_DATA.findall(elemento.text) if elemento is not None else []
-    if alternativa == 1 and datas:
-        avisos.append("prazo lido por seletor alternativo")
-    prazo_inicial, prazo_final = ("--", "--")
-    if len(datas) == 1:
-        prazo_final = datas[0]
-    elif len(datas) >= 2:
+    # prazos: o parágrafo "Prazo para submissão: ..." (só dentro do conteúdo do
+    # post, para não pegar datas de resultados, menus ou rodapé)
+    prazo_inicial, prazo_final = "--", "--"
+    paragrafo = next(
+        (el for el in sopa.find_all(["p", "li", "h3", "h4", "strong"])
+         if "prazo" in el.get_text(" ", strip=True).lower()),
+        None,
+    )
+    datas = _RE_DATA.findall(paragrafo.get_text(" ", strip=True)) if paragrafo else []
+    if len(datas) >= 2:
         prazo_inicial, prazo_final = datas[0], datas[1]
+    elif len(datas) == 1:
+        prazo_final = datas[0]
+    elif not _RE_FLUXO_CONTINUO.search(sopa.get_text(" ", strip=True) + " " + titulo):
+        avisos.append("prazo de submissão não encontrado na página")
 
     # PDF do edital: botão "EDITAL COMPLETO" ou o primeiro PDF com "edital" no texto
-    links_pdf = driver.find_elements(By.XPATH, "//a[contains(@href, '.pdf') or contains(@href, '.PDF')]")
-    pdf, alternativa = _primeiro(driver, [
-        f"//a[contains({_MINUSC.format('.')}, 'edital completo')]",
-    ])
-    link_edital = pdf.get_attribute("href") if pdf is not None else None
+    links = [(a.get_text(" ", strip=True), urljoin(url, a["href"])) for a in sopa.find_all("a", href=True)]
+    link_edital = next((href for txt, href in links if "edital completo" in txt.lower()), None)
     if not link_edital:
-        candidatos = [
-            a.get_attribute("href") for a in links_pdf
-            if "edital" in (a.text or "").lower() and not _RE_ERRATA.search(a.text or "")
-        ]
-        link_edital = candidatos[0] if candidatos else None
+        link_edital = next(
+            (href for txt, href in links
+             if ".pdf" in href.lower() and "edital" in (txt + " " + href).lower()
+             and not _RE_ERRATA.search(txt) and not _RE_NAO_E_EDITAL_FAPESC.search(txt)),
+            None,
+        )
         if link_edital:
             avisos.append("PDF localizado por seletor alternativo (botão 'EDITAL COMPLETO' não encontrado)")
     if not link_edital:
         raise ValueError("link do PDF do edital não encontrado")
 
-    # erratas/retificações publicadas na página
     erratas = []
-    for a in links_pdf:
-        texto, href = (a.text or "").strip(), a.get_attribute("href")
-        if href and href != link_edital and _RE_ERRATA.search(texto):
-            erratas.append({"titulo": texto, "link": href})
+    for txt, href in links:
+        if href != link_edital and _RE_ERRATA.search(txt) and href not in (e["link"] for e in erratas):
+            erratas.append({"titulo": txt, "link": href})
 
-    codigo = re.search(r"\d{1,3}/\d{3,4}", titulo)
     return {
         "titulo": titulo,
         "organizacao": "FAPESC",
@@ -116,7 +185,7 @@ def _ler_pagina_fapesc(driver, url):
         "prazo_final": prazo_final,
         "pagina_link": url,
         "edital_link": link_edital,
-        "codigo": codigo.group(0) if codigo else None,
+        "codigo": _codigo(titulo),
         "erratas": erratas,
     }, avisos
 
@@ -126,205 +195,122 @@ def scrapingFAPESC(editaisCadastrados=None):
 
     Não decide o que é novo (isso é feito pelo pipeline, com o banco): devolve tudo
     o que está aberto, com um relatório do que não pôde ser lido, para o pipeline
-    alertar o gerente se o site mudar.
-
-    Devolve {"fonte", "editais", "paginas", "vencidos", "falhas", "avisos"}.
-    Levanta ColetaFalhou se nem a listagem puder ser aberta.
+    alertar o gerente se o site mudar. Levanta ColetaFalhou se nada puder ser lido.
     """
     print("\n--------------------\nConexão: Site FAPESC\n--------------------\n")
-    relatorio = {"fonte": "FAPESC", "editais": [], "paginas": 0, "vencidos": 0, "falhas": [], "avisos": []}
-    driver = None
+    relatorio = _relatorio("FAPESC")
     try:
+        posts = _posts_fapesc_api()
+    except (requests.RequestException, ValueError, KeyError) as e:
+        print(f"API do WordPress indisponível ({e}); lendo as páginas do site...")
+        relatorio["avisos"].append(f"{SITE_FAPESC}/wp-json: API indisponível, chamadas lidas pelas páginas do site")
         try:
-            driver = conectarWebDriver()
-            driver.set_page_load_timeout(60)
-            driver.implicitly_wait(5)
-            driver.get(URL_FAPESC)
-        except WebDriverException as e:
-            raise ColetaFalhou(f"Não foi possível abrir {URL_FAPESC}: {e.msg or e}") from e
+            posts = _posts_fapesc_html()
+        except requests.RequestException as e2:
+            raise ColetaFalhou(f"Não foi possível abrir {URL_FAPESC}: {e2}") from e2
+    relatorio["paginas"] = len(posts)
 
-        links = driver.find_elements(By.XPATH, f"//a[contains({_MINUSC.format('text()')}, 'edital')]")
-        urls = []
-        for link in links:
-            href = link.get_attribute("href")
-            if href and "fapesc.sc.gov.br" in href and not href.lower().endswith(".pdf") and href not in urls:
-                urls.append(href)
-        relatorio["paginas"] = len(urls)
+    for i, post in enumerate(posts, start=1):
+        url = post[1]
+        print(f"\n | [{i}/{len(posts)}] {post[0][:70]}")
+        try:
+            dados, avisos = _ler_post_fapesc(*post)
+        except ValueError as e:
+            print(f"Erro ao ler a chamada: {e}")
+            relatorio["falhas"].append({"pagina": url, "erro": str(e)})
+            continue
+        relatorio["avisos"] += [f"{url}: {a}" for a in avisos]
 
-        for i, url in enumerate(urls, start=1):
-            print(f"\n | [{i}/{len(urls)}] Acessando edital [{url[:60]}]...")
-            try:
-                dados, avisos = _ler_pagina_fapesc(driver, url)
-            except (ValueError, WebDriverException) as e:
-                motivo = str(e) if isinstance(e, ValueError) else (e.msg or str(e))
-                print(f"Erro ao ler a página: {motivo}")
-                relatorio["falhas"].append({"pagina": url, "erro": motivo})
-                continue
-            relatorio["avisos"] += [f"{url}: {a}" for a in avisos]
+        if _vencido(dados["prazo_final"]):
+            print(" Edital vencido! Avançando...")
+            relatorio["vencidos"] += 1
+            continue
 
-            if dados["prazo_final"] != "--" and datetime.strptime(dados["prazo_final"], "%d/%m/%Y").date() < date.today():
-                print(" Edital vencido! Avançando...")
-                relatorio["vencidos"] += 1
-                continue
+        print("Edital lido com sucesso!")
+        relatorio["editais"].append(dados)
 
-            print("Edital lido com sucesso!")
-            relatorio["editais"].append(dados)
+    print("\nColeta de editais FAPESC concluída!")
+    return relatorio
 
-        print("\nColeta de editais FAPESC concluída!")
-        return relatorio
-    finally:
-        if driver is not None:
-            driver.quit()
 
-# site finep
+# ---------------------------------------------------------------------------
+# FINEP
 #
-# A página de oportunidades (https://www.finep.gov.br/oportunidades) é montada por
-# JavaScript: o Chrome abre a lista, marca os filtros "Inscrição: Aberta" e
-# "Não reembolsável" e percorre a paginação. Só os cards que levam a uma chamada
-# pública (/e/chamada-publica/...) interessam; os demais são linhas de crédito e
-# programas permanentes. Cada chamada tem uma página própria, com os prazos e a
-# tabela de documentos (de onde sai o PDF do edital e as retificações).
+# As chamadas públicas são um objeto do Liferay com API pública
+# (/o/c/chamadapublicas): a lista já vem filtrada (situação "aberta", "não
+# reembolsável") com título, publicação e prazo, sem abrir o navegador. Só a
+# tabela de documentos de cada chamada (PDF do edital e retificações) exige
+# token na API; ela é lida no Chrome, que só é aberto para as chamadas dentro
+# do prazo.
+# ---------------------------------------------------------------------------
 
-URL_FINEP = "https://www.finep.gov.br/oportunidades"
-FILTROS_FINEP = ("situacao-aberta", "oportunidade-naoReembolsavel")
-_RE_ERRATA_FINEP = re.compile(r"retifica|rratifica|errata", re.IGNORECASE)
-_MAX_PAGINAS_FINEP = 50
-
-
-def _links_das_chamadas(driver):
-    links = []
-    for a in driver.find_elements(By.CSS_SELECTOR, "div.link-interna a[href]"):
-        href = a.get_attribute("href") or ""
-        if "/e/chamada-publica/" in href and href not in links:
-            links.append(href.split("#")[0])
-    return links
+SITE_FINEP = "https://www.finep.gov.br"
+URL_FINEP = f"{SITE_FINEP}/o/c/chamadapublicas"
+FILTRO_FINEP = "situacao eq 'aberta' and tipoDeOportunidade eq 'naoReembolsavel'"
+_PAGINA_CHAMADA_FINEP = SITE_FINEP + "/e/chamada-publica/222684/{id}"
 
 
-def _estado_da_lista(driver):
-    """Cards visíveis + números da paginação: muda quando um filtro ou a página
-    é aplicado, mesmo que os primeiros cards continuem os mesmos."""
-    cards = [a.get_attribute("href") for a in driver.find_elements(By.CSS_SELECTOR, "div.link-interna a[href]")]
-    paginas = [b.text for b in driver.find_elements(By.CSS_SELECTOR, "ul.pagination button")]
-    return cards, paginas
+def _listar_chamadas_finep():
+    chamadas, pagina = [], 1
+    while True:
+        dados = _get(
+            URL_FINEP, filter=FILTRO_FINEP, pageSize=200, page=pagina,
+            fields="id,titulo,dataDePublicacao,prazoProposto",
+        ).json()
+        chamadas += dados["items"]
+        if pagina >= (dados.get("lastPage") or 1):
+            return chamadas
+        pagina += 1
 
 
-def _esperar_lista_mudar(driver, antes, segundos=20):
-    """Depois de um clique em filtro ou página, espera a lista trocar. Se não
-    trocar (o filtro não mudou nada), segue em frente."""
-    try:
-        WebDriverWait(driver, segundos).until(lambda d: _estado_da_lista(d) != antes)
-    except TimeoutException:
-        pass
+def _data_finep(valor, fuso=True):
+    """ISO da API -> dd/mm/aaaa. O prazo tem hora (em UTC): converte para o
+    horário de Brasília. A publicação é só data: usa o dia como está."""
+    if not valor:
+        return "--"
+    instante = datetime.fromisoformat(valor.replace("Z", "+00:00"))
+    return (instante.astimezone(_FUSO) if fuso else instante).strftime("%d/%m/%Y")
 
 
-def _listar_chamadas_finep(driver, relatorio):
-    try:
-        driver.get(URL_FINEP)
-        WebDriverWait(driver, 60).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, "div.link-interna"))
-        )
-    except (WebDriverException, TimeoutException) as e:
-        raise ColetaFalhou(
-            f"Não foi possível carregar a lista de oportunidades em {URL_FINEP}: {getattr(e, 'msg', None) or e}"
-        ) from e
-
-    for filtro in FILTROS_FINEP:
-        caixas = driver.find_elements(By.ID, filtro)
-        if not caixas:
-            relatorio["avisos"].append(f"{URL_FINEP}: filtro '{filtro}' não encontrado")
-            continue
-        if not caixas[0].is_selected():
-            # clique de verdade no rótulo: o clique via JavaScript não dispara o filtro
-            rotulo = driver.find_elements(By.CSS_SELECTOR, f"label[for='{filtro}']")
-            alvo = rotulo[0] if rotulo else caixas[0]
-            driver.execute_script("arguments[0].scrollIntoView({block: 'center'})", alvo)
-            antes = _estado_da_lista(driver)
-            alvo.click()
-            _esperar_lista_mudar(driver, antes)
-            if not caixas[0].is_selected():
-                relatorio["avisos"].append(f"{URL_FINEP}: filtro '{filtro}' não pôde ser aplicado")
-
-    urls = []
-    for _ in range(_MAX_PAGINAS_FINEP):
-        urls += [u for u in _links_das_chamadas(driver) if u not in urls]
-        proxima = driver.find_elements(By.CSS_SELECTOR, "ul.pagination li.page-item:last-child")
-        if not proxima or "disabled" in (proxima[0].get_attribute("class") or ""):
-            break
-        antes = _estado_da_lista(driver)
-        driver.execute_script("arguments[0].click()", proxima[0].find_element(By.TAG_NAME, "button"))
-        _esperar_lista_mudar(driver, antes)
-        if _estado_da_lista(driver) == antes:  # a página não avançou
-            break
-    return urls
-
-
-def _data_publicacao_finep(texto):
-    """A FINEP mostra a publicação no formato americano (MM/DD/AA)."""
-    texto = (texto or "").strip()
-    for formato in ("%m/%d/%y", "%d/%m/%Y"):
-        try:
-            return datetime.strptime(texto, formato).strftime("%d/%m/%Y")
-        except ValueError:
-            continue
-    return "--"
-
-
-def _documentos_finep(driver):
-    """Linhas da tabela "Lista de Documentos": [(nome, link do PDF)]."""
-    documentos = []
-    for linha in driver.find_elements(By.XPATH, "//table//tr[td]"):
-        celulas = linha.find_elements(By.TAG_NAME, "td")
-        if len(celulas) < 3:
-            continue
-        nome = celulas[1].text.strip()
-        pdfs = [
-            a.get_attribute("href") for a in celulas[2].find_elements(By.TAG_NAME, "a")
-            if ".pdf" in (a.get_attribute("href") or "").lower()
-        ]
-        if nome and pdfs:
-            documentos.append((nome, pdfs[0]))
-    return documentos
-
-
-def _ler_pagina_finep(driver, url):
-    """Lê a página de uma chamada pública da FINEP. Devolve (dados, avisos), ou
-    (None, avisos) se a chamada já encerrou ou não tem prazo de envio: o filtro
-    "Aberta" do site também traz chamadas antigas, sem prazo nenhum.
-    Levanta ValueError com a explicação se faltar algo essencial."""
+def _documentos_finep(driver, url):
+    """Linhas da tabela "Lista de Documentos": [(nome, link do PDF)]. A tabela é
+    preenchida por JavaScript depois que a página abre."""
     driver.get(url)
-    # a página termina de ser montada depois do carregamento: um elemento lido
-    # cedo demais pode "sumir" (stale). Nesse caso, lê de novo.
+    try:
+        WebDriverWait(driver, 30).until(
+            lambda d: "carregando" not in (d.find_element(By.ID, "documentos-body").text or "").lower()
+        )
+    except TimeoutException:
+        raise ValueError("a lista de documentos não terminou de carregar")
     for tentativa in range(3):
         try:
-            return _ler_dados_finep(driver, url)
+            documentos = []
+            for linha in driver.find_elements(By.CSS_SELECTOR, "#documentos-body tr"):
+                celulas = linha.find_elements(By.TAG_NAME, "td")
+                if len(celulas) < 3:
+                    continue
+                nome = celulas[1].text.strip()
+                pdfs = [
+                    a.get_attribute("href") for a in celulas[2].find_elements(By.TAG_NAME, "a")
+                    if ".pdf" in (a.get_attribute("href") or "").lower()
+                ]
+                if nome and pdfs:
+                    documentos.append((nome, pdfs[0]))
+            return documentos
         except StaleElementReferenceException:
             if tentativa == 2:
                 raise ValueError("a página mudou durante a leitura (tente de novo)")
-            WebDriverWait(driver, 5).until(lambda d: d.execute_script("return document.readyState") == "complete")
 
 
-def _ler_dados_finep(driver, url):
+def _ler_chamada_finep(driver, chamada, prazo_final):
+    url = _PAGINA_CHAMADA_FINEP.format(id=chamada["id"])
     avisos = []
-
-    titulos = [h.text.strip() for h in driver.find_elements(By.TAG_NAME, "h2") if h.text.strip()]
-    titulo = titulos[0] if titulos else ""
-    if not titulo:
-        titulo = (driver.title or "").rsplit(" - Finep", 1)[0].strip()
-        if titulo:
-            avisos.append("título lido do cabeçalho da página (sem <h2>)")
+    titulo = (chamada.get("titulo") or "").strip()
     if not titulo:
         raise ValueError("título da chamada não encontrado")
 
-    prazo = driver.find_elements(By.CSS_SELECTOR, ".dado-map.prazo")
-    datas = _RE_DATA.findall(prazo[0].text) if prazo else []
-    prazo_final = datas[0] if datas else "--"
-    publicacao = driver.find_elements(By.CSS_SELECTOR, ".dado-map.data-publicacao")
-    prazo_inicial = _data_publicacao_finep(publicacao[0].text) if publicacao else "--"
-    if prazo_final == "--" or datetime.strptime(prazo_final, "%d/%m/%Y").date() < date.today():
-        return None, avisos
-
-    documentos = _documentos_finep(driver)
-    sem_errata = [(nome, link) for nome, link in documentos if not _RE_ERRATA_FINEP.search(nome)]
+    documentos = _documentos_finep(driver, url)
+    sem_errata = [(nome, link) for nome, link in documentos if not _RE_ERRATA.search(nome)]
     # o documento chamado só "Edital"; senão, o primeiro que começa com "Edital"
     link_edital = next((link for nome, link in sem_errata if nome.lower() == "edital"), None)
     if not link_edital:
@@ -337,18 +323,16 @@ def _ler_dados_finep(driver, url):
     erratas = [
         {"titulo": nome, "link": link}
         for nome, link in documentos
-        if link != link_edital and _RE_ERRATA_FINEP.search(nome)
+        if link != link_edital and _RE_ERRATA.search(nome)
     ]
-
-    codigo = re.search(r"\b\d{1,3}/\d{4}\b", titulo)
     return {
         "titulo": titulo,
         "organizacao": "FINEP",
-        "prazo_inicial": prazo_inicial,
+        "prazo_inicial": _data_finep(chamada.get("dataDePublicacao"), fuso=False),
         "prazo_final": prazo_final,
         "pagina_link": url,
         "edital_link": link_edital,
-        "codigo": codigo.group(0) if codigo else None,
+        "codigo": _codigo(titulo),
         "erratas": erratas,
     }, avisos
 
@@ -356,161 +340,192 @@ def _ler_dados_finep(driver, url):
 def scrapingFINEP(editaisCadastrados=None):
     """Coleta as chamadas públicas abertas e não reembolsáveis da FINEP.
 
-    Mesmo contrato de scrapingFAPESC: devolve {"fonte", "editais", "paginas",
-    "vencidos", "falhas", "avisos"} e levanta ColetaFalhou se nem a lista abrir.
+    Mesmo contrato de scrapingFAPESC. Levanta ColetaFalhou se a lista não abrir.
     """
     print("\n-------------------\nConexão: Site FINEP\n-------------------\n")
-    relatorio = {"fonte": "FINEP", "editais": [], "paginas": 0, "vencidos": 0, "falhas": [], "avisos": []}
+    relatorio = _relatorio("FINEP")
+    try:
+        chamadas = _listar_chamadas_finep()
+    except (requests.RequestException, ValueError, KeyError) as e:
+        raise ColetaFalhou(f"Não foi possível consultar as chamadas em {URL_FINEP}: {e}") from e
+    relatorio["paginas"] = len(chamadas)
+
+    # o filtro "aberta" do site também traz chamadas antigas, sem prazo nenhum
+    no_prazo = []
+    for chamada in chamadas:
+        prazo_final = _data_finep(chamada.get("prazoProposto"))
+        if prazo_final == "--" or _vencido(prazo_final):
+            relatorio["vencidos"] += 1
+        else:
+            no_prazo.append((chamada, prazo_final))
+    print(f"{len(chamadas)} chamadas abertas; {len(no_prazo)} dentro do prazo.")
+
     driver = None
     try:
-        try:
-            driver = conectarWebDriver()
-            driver.set_window_size(1400, 1000)  # os filtros ficam na lateral: precisam estar visíveis
-            driver.set_page_load_timeout(60)
-        except WebDriverException as e:
-            raise ColetaFalhou(f"Não foi possível abrir o Chrome: {e.msg or e}") from e
-
-        urls = _listar_chamadas_finep(driver, relatorio)
-        relatorio["paginas"] = len(urls)
-
-        for i, url in enumerate(urls, start=1):
-            print(f"\n | [{i}/{len(urls)}] Acessando chamada [{url[:70]}]...")
+        for i, (chamada, prazo_final) in enumerate(no_prazo, start=1):
+            url = _PAGINA_CHAMADA_FINEP.format(id=chamada["id"])
+            print(f"\n | [{i}/{len(no_prazo)}] {(chamada.get('titulo') or '')[:70]}")
             try:
-                dados, avisos = _ler_pagina_finep(driver, url)
+                if driver is None:
+                    driver = conectarWebDriver()
+                    driver.set_page_load_timeout(60)
+                dados, avisos = _ler_chamada_finep(driver, chamada, prazo_final)
             except (ValueError, WebDriverException) as e:
                 motivo = str(e) if isinstance(e, ValueError) else (e.msg or str(e))
                 print(f"Erro ao ler a página: {motivo}")
                 relatorio["falhas"].append({"pagina": url, "erro": motivo})
                 continue
             relatorio["avisos"] += [f"{url}: {a}" for a in avisos]
-
-            if dados is None:
-                print(" Chamada encerrada ou sem prazo de envio! Avançando...")
-                relatorio["vencidos"] += 1
-                continue
-
             print("Chamada lida com sucesso!")
             relatorio["editais"].append(dados)
-
-        print("\nColeta de editais FINEP concluída!")
-        return relatorio
     finally:
         if driver is not None:
             driver.quit()
 
+    print("\nColeta de editais FINEP concluída!")
+    return relatorio
 
-# site cnpq
+
+# ---------------------------------------------------------------------------
+# CNPq
+#
+# As chamadas do CNPq ficam no portal gov.br (Plone), em HTML estático: basta
+# requests + BeautifulSoup, sem abrir o Chrome. A API JSON do portal
+# (plone.restapi) é fechada para acesso anônimo.
+#   * listagem: cada chamada é um "div.item" com "h2.headline a.summary"
+#   * página da chamada: "Inscrições: dd/mm/aaaa a dd/mm/aaaa", o PDF ("Chamada"),
+#     FAQ, anexos e as retificações publicadas.
+
+URL_CNPQ = "https://www.gov.br/cnpq/pt-br/chamadas/abertas-para-submissao"
+_MAX_PAGINAS_CNPQ = 10  # páginas da listagem (o Plone pagina com ?b_start=)
+_RE_INSCRICOES = re.compile(
+    r"inscri[çc][õo]es\s*:?\s*(\d{2}/\d{2}/\d{4})(?:\s*(?:a|até|-|–)\s*(\d{2}/\d{2}/\d{4}))?",
+    re.IGNORECASE,
+)
+_RE_NAO_E_EDITAL = re.compile(r"faq|anexo|resultado|perguntas", re.IGNORECASE)
 
 
-def scrapingCNPQ(editaisCadastrados):
-    driver = None
+def _listar_chamadas_cnpq():
+    """URLs das páginas das chamadas abertas (seguindo a paginação, se houver)."""
+    urls = []
+    for pagina in range(_MAX_PAGINAS_CNPQ):
+        sopa = _html(f"{URL_CNPQ}?b_start:int={pagina * 20}" if pagina else URL_CNPQ)
+        conteudo = sopa.find(id="content") or sopa
+        novos = [
+            a["href"] for a in conteudo.select("div.item .headline a[href]")
+            if a["href"] not in urls
+        ]
+        if not novos:
+            break
+        urls += novos
+        if not conteudo.select_one(".listingBar a.next, .pagination a.next, a[rel=next]"):
+            break
+    return urls
+
+
+def _ler_pagina_cnpq(url):
+    """Lê a página de uma chamada do CNPq. Devolve (dados, avisos).
+    Levanta ValueError com a explicação se faltar algo essencial."""
+    avisos = []
+    sopa = _html(url)
+    conteudo = sopa.find(id="content") or sopa
+
+    titulo_el = conteudo.find("h1")
+    titulo = titulo_el.get_text(" ", strip=True) if titulo_el else ""
+    if not titulo:
+        meta = sopa.find("meta", property="og:title")
+        titulo = (meta.get("content") or "").strip() if meta else ""
+        if titulo:
+            avisos.append("título lido do cabeçalho da página (sem <h1>)")
+    if not titulo:
+        raise ValueError("título da chamada não encontrado")
+
+    # prazos: "Inscrições: 26/10/2026 a 15/01/2027"
+    texto = conteudo.get_text(" ", strip=True)
+    prazo_inicial, prazo_final = "--", "--"
+    achado = _RE_INSCRICOES.search(texto)
+    if achado:
+        if achado.group(2):
+            prazo_inicial, prazo_final = achado.group(1), achado.group(2)
+        else:
+            prazo_final = achado.group(1)
+    else:
+        avisos.append("prazo de inscrição não encontrado na página")
+
+    # documentos: o PDF da chamada e as retificações
+    links = []
+    for a in conteudo.find_all("a", href=True):
+        href = urljoin(url, a["href"])
+        if "gov.br/cnpq" in href and href != url and not href.startswith(url + "#"):
+            links.append((a.get_text(" ", strip=True), href))
+
+    link_edital = next(
+        (href for txt, href in links if txt.lower() in ("chamada", "chamada pública", "edital")),
+        None,
+    )
+    if not link_edital:
+        candidatos = [
+            href for txt, href in links
+            if href.lower().endswith(".pdf") and re.search(r"chamada|edital", txt + " " + href, re.IGNORECASE)
+            and not _RE_ERRATA.search(txt) and not _RE_NAO_E_EDITAL.search(txt + " " + href.rsplit("/", 1)[-1])
+        ]
+        link_edital = candidatos[0] if candidatos else None
+        if link_edital:
+            avisos.append("PDF localizado por seletor alternativo (link 'Chamada' não encontrado)")
+    if not link_edital:
+        raise ValueError("link do PDF da chamada não encontrado")
+
+    erratas = []
+    for txt, href in links:
+        if href != link_edital and _RE_ERRATA.search(txt) and href not in (e["link"] for e in erratas):
+            erratas.append({"titulo": txt, "link": href})
+
+    return {
+        "titulo": titulo,
+        "organizacao": "CNPq",
+        "prazo_inicial": prazo_inicial,
+        "prazo_final": prazo_final,
+        "pagina_link": url,
+        "edital_link": link_edital,
+        "codigo": _codigo(titulo),
+        "erratas": erratas,
+    }, avisos
+
+
+def scrapingCNPQ(editaisCadastrados=None):
+    """Coleta as chamadas abertas para submissão do CNPq.
+
+    Mesmo contrato de scrapingFAPESC: devolve {"fonte", "editais", "paginas",
+    "vencidos", "falhas", "avisos"} e levanta ColetaFalhou se nem a lista abrir.
+    """
+    print("\n-------------------\nConexão: Site CNPq\n-------------------\n")
+    relatorio = _relatorio("CNPq")
     try:
-        print(" \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n")
-        print("\n-------------------\nConexão: Site CNPQ\n-------------------\n")
+        urls = _listar_chamadas_cnpq()
+    except requests.RequestException as e:
+        raise ColetaFalhou(f"Não foi possível abrir {URL_CNPQ}: {e}") from e
+    relatorio["paginas"] = len(urls)
 
-        print("Carregando...")
-
-        resultadosCNPQ = []
-        erratasCNPQ = []
-
-        driver = conectarWebDriver()
-        driver.set_page_load_timeout(30)
-
+    for i, url in enumerate(urls, start=1):
+        print(f"\n | [{i}/{len(urls)}] Acessando chamada [{url[-70:]}]...")
         try:
-            driver.get("http://memoria2.cnpq.br/web/guest/chamadas-publicas")
-        except:
-            print("Erro ao acessar: CNPQ")
+            dados, avisos = _ler_pagina_cnpq(url)
+        except (ValueError, requests.RequestException) as e:
+            print(f"Erro ao ler a página: {e}")
+            relatorio["falhas"].append({"pagina": url, "erro": str(e)})
+            continue
+        relatorio["avisos"] += [f"{url}: {a}" for a in avisos]
 
-        import time
-        time.sleep(5)
+        if _vencido(dados["prazo_final"]):
+            print(" Chamada encerrada! Avançando...")
+            relatorio["vencidos"] += 1
+            continue
 
-        WebDriverWait(driver, 60).until(
-            lambda d: d.execute_script(
-                "return document.readyState") == "complete"
-        )
+        print("Chamada lida com sucesso!")
+        relatorio["editais"].append(dados)
 
-        chamadas = WebDriverWait(driver, 60).until(
-            EC.presence_of_all_elements_located(
-                (By.CSS_SELECTOR, "li[tabindex='0']"))
-        )
-
-        titulos = []
-        linksEdital = []
-
-        for edital in editaisCadastrados:
-            titulos.append(edital["titulo"])
-            linksEdital.append(edital["editalLink"])
-
-        # coleta dados dos editais
-        for i, chamada in enumerate(chamadas, start=1):
-            print(
-                f"\n[{i}/{len(chamadas)}] Acessando edital [{chamada.text[:60]}]...")
-            try:
-                titulo = WebDriverWait(chamada, 10).until(
-                    lambda el: el.find_element(By.TAG_NAME, "h4")
-                ).text
-
-                linkEditalA = chamada.find_element(
-                    By.CSS_SELECTOR, 'a[alt="Chamada"]')
-                linkEdital = linkEditalA.get_attribute("href")
-
-                pularURL = False
-
-                if linkEdital in linksEdital and titulo in titulos:
-                    print(f"Edital já cadastrado! Avançando...")
-                    pularURL = True
-                    break
-                # busca erratas
-                elif linkEdital not in linksEdital and titulo in titulos:
-                    print(f"Errata encontrada! Anotando...")
-                    errata = {
-                        "link": linkEdital,
-                        "titulo": titulo,
-                        "linha": edital['linha']
-                    }
-                    erratasCNPQ.append(errata)
-                    continue
-
-                if pularURL == True:
-                    continue
-
-                prazos = chamada.find_element(
-                    By.CSS_SELECTOR, "ul.datas li:nth-child(1)").text
-                prazoInicial = prazos[:10]
-                prazoFinal = prazos[13:]
-
-                linkWebDiv = chamada.find_element(
-                    By.CSS_SELECTOR, "div.controls input")
-                url = linkWebDiv.get_attribute("value")
-
-                organizacao = "CNPQ"
-
-            except Exception as e:
-                print(e)
-                continue
-
-            resultado = {
-                "titulo": titulo,
-                "organizacao": organizacao,
-                "prazo_inicial": prazoInicial,
-                "prazo_final": prazoFinal,
-                "pagina_link": url,
-                "edital_link": linkEdital
-            }
-
-            print("Edital encontrado com sucesso!")
-            resultadosCNPQ.append(resultado)
-
-        print("\noleta de editais CNPQ concluída com sucesso!")
-        return resultadosCNPQ, erratasCNPQ
-
-    except WebDriverException as e:
-        print("Erro ao acessar site CNPQ.")
-        return [], []
-
-    finally:
-        if driver is not None:
-            driver.quit()
+    print("\nColeta de chamadas CNPq concluída!")
+    return relatorio
 
 
 def scrapingCAPES(editaisCadastrados):

@@ -169,16 +169,16 @@ function Painel({ d }) {
 
   return (
     <div className="space-y-4 pb-8">
-      {/* Indicador principal: degradê nos verdes da logo (do verde da barra lateral
-          ao verde claro do "W"). A barra mostra o índice (cheia em 100%). */}
+      {/* Indicador principal: degradê discreto nos mesmos verdes da barra lateral.
+          A barra mostra o índice (cheia em 100%). */}
       <section
-        className="rounded-xl bg-gradient-to-br from-marca via-[#1d6a50] to-[#1a9e6c] p-5 text-white shadow-sm"
+        className="rounded-xl bg-gradient-to-br from-[#215a45] via-marca to-marca-escura p-5 text-white shadow-sm"
         title="Quantas oportunidades identificadas pelo sistema efetivamente geraram movimentação da comunidade interna."
       >
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base text-white">
-              <ChartPieIcon className="h-5 w-5 shrink-0 text-[#7fe0b5]" aria-hidden="true" />
+              <ChartPieIcon className="h-5 w-5 shrink-0 text-primaria-suave" aria-hidden="true" />
               Aproveitamento de oportunidades de fomento
             </h2>
             <span className="rounded border border-white/25 bg-white/10 px-2 py-0.5 text-xs font-bold text-white/90">
@@ -203,7 +203,7 @@ function Painel({ d }) {
           </div>
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
             <div
-              className="h-full rounded-full bg-[#7fe0b5] transition-[width] duration-500"
+              className="h-full rounded-full bg-primaria-suave transition-[width] duration-500"
               style={{ width: `${Math.min(100, (iaof ?? 0) * 100)}%` }}
             />
           </div>
@@ -327,6 +327,9 @@ function Grafico({
   itens,
   serie = "valor",
   nome = "Quantidade",
+  series,
+  empilhado,
+  limite,
   formatarValor,
   vazio,
   larguraRotulo,
@@ -341,7 +344,9 @@ function Grafico({
       ) : (
         <BarrasHorizontais
           itens={itens}
-          series={[{ chave: serie, nome, cor: CORES.serie1 }]}
+          series={series ?? [{ chave: serie, nome, cor: CORES.serie1 }]}
+          empilhado={empilhado}
+          limite={limite}
           formatarValor={formatarValor}
           larguraRotulo={larguraRotulo}
         />
@@ -502,9 +507,15 @@ function PainelInterno({ d }) {
                 vazio="Nenhum projeto informou área."
               />
               <Grafico
-                titulo="Projetos por coordenador"
-                itens={topComOutras(pr.por_coordenador)}
-                nome="Projetos"
+                titulo="Projetos por pesquisador"
+                itens={pr.por_pesquisador}
+                series={[
+                  { chave: "lider", nome: "Como líder", cor: CORES.serie1 },
+                  { chave: "equipe", nome: "Na equipe", cor: CORES.serie2 },
+                ]}
+                empilhado
+                limite={10}
+                vazio="Nenhum pesquisador vinculado a projetos."
               />
             </div>
           </Grupo>

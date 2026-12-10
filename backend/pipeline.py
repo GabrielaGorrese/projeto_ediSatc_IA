@@ -4,7 +4,7 @@
 # trava: só uma execução (busca ou reprocessamento) roda por vez. Ao terminar,
 # quem pediu a busca recebe uma notificação com o resultado.
 #
-# Rodar à mão:  cd backend && python pipeline.py [FAPESC FINEP ...]
+# Rodar à mão:  cd backend && python pipeline.py [FAPESC FINEP CNPq ...]
 
 import sys
 
@@ -13,13 +13,14 @@ from banco import repositorio
 from banco.conexao import conectar
 from banco.migrar import aplicar_migracoes
 from resumo.resumoGemini import analisar_edital_pdf
-from scraping.scraping import ColetaFalhou, scrapingFAPESC, scrapingFINEP
+from scraping.scraping import ColetaFalhou, scrapingCNPQ, scrapingFAPESC, scrapingFINEP
 
 # Fontes ligadas ao pipeline. Para incluir outra agência, o scraper precisa
 # devolver o mesmo relatório que scrapingFAPESC.
 FONTES = {
     "FAPESC": scrapingFAPESC,
     "FINEP": scrapingFINEP,
+    "CNPq": scrapingCNPQ,
 }
 FONTE_PADRAO = "FAPESC"
 
@@ -102,13 +103,19 @@ def _registrar_erratas(conn, edital, erratas, detalhes, notificar_novas, destina
 def _separar_novos(conn, lidos, detalhes, gerentes):
     """Separa o que é edital novo do que já existe. Para os existentes, registra
     as erratas: retificações da página e PDF novo com o mesmo título."""
-    novos = []
+    novos, vistos = [], set()
     for dados in lidos:
-        existente = repositorio.encontrar_edital_existente(
-            conn, dados["edital_link"], dados["pagina_link"], dados["titulo"], dados["organizacao"]
-        )
+        # o mesmo edital duas vezes na coleta (ex.: listado em duas páginas)
+        if dados["edital_link"] in vistos:
+            continue
+        vistos.add(dados["edital_link"])
+        chave = (dados["edital_link"], dados["pagina_link"], dados["titulo"], dados["organizacao"])
+        existente = repositorio.encontrar_edital_existente(conn, *chave)
         if existente is None:
-            novos.append(dados)
+            if repositorio.edital_foi_excluido(conn, *chave):
+                print(f"  Excluído por um gerente, ignorado: {dados['titulo'][:60]}")
+            else:
+                novos.append(dados)
             continue
         erratas = list(dados.get("erratas") or [])
         if dados["edital_link"] != existente["edital_link"]:
@@ -265,13 +272,15 @@ def _finalizar(conn, execucao, status, mensagem, detalhes, usuario_id):
 # ---------------------------------------------------------------------------
 
 def validar_fontes(fontes):
-    fontes = [f.strip().upper() for f in (fontes or []) if f and f.strip()] or [FONTE_PADRAO]
-    desconhecidas = [f for f in fontes if f not in FONTES]
+    # sem diferenciar maiúsculas ("cnpq" ou "CNPQ" viram "CNPq"), devolvendo o nome de FONTES
+    por_nome = {nome.upper(): nome for nome in FONTES}
+    fontes = [f.strip() for f in (fontes or []) if f and f.strip()] or [FONTE_PADRAO]
+    desconhecidas = [f for f in fontes if f.upper() not in por_nome]
     if desconhecidas:
         raise ValueError(
             f"Fonte(s) não disponível(is): {', '.join(desconhecidas)}. Disponíveis: {', '.join(FONTES)}."
         )
-    return list(dict.fromkeys(fontes))
+    return list(dict.fromkeys(por_nome[f.upper()] for f in fontes))
 
 
 def _abrir_execucao(conn, tipo, fontes, usuario_id, edital_id, execucao_id):
